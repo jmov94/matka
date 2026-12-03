@@ -77,9 +77,6 @@
       data.major.add(l.stops[0]);
       data.major.add(l.stops[l.stops.length - 1]);
     }
-    // Solmupysäkit (vähintään 3 linjaa) näytetään pitkien linjojen tiivistetyssä pysäkkilistassa.
-    data.hubs = new Set(data.major);
-    for (const [s, ls] of data.linesByStation) if (ls.length >= 3) data.hubs.add(s);
     const opOrder = Object.keys(data.operators);
     data.lines.sort((a, b) => opOrder.indexOf(a.op) - opOrder.indexOf(b.op)
       || a.group.localeCompare(b.group, "fi") || a.name.localeCompare(b.name, "fi"));
@@ -441,9 +438,11 @@
       : `<p class="note">Ei vuoroja viitepäivänä ${esc(refDate)}.</p>`;
     const period = l.period ? `<p class="note">Liikennöi ${l.days} päivänä välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
     const extra = l.extra;
-    const extraHtml = extra.length
-      ? `<p class="note">Osa vuoroista pysähtyy myös: ${extra.map((s) => stationLink(s)).join(", ")}</p>`
-      : "";
+    const extraLinks = extra.map((s) => stationLink(s)).join(", ");
+    const extraHtml = !extra.length ? ""
+      : extra.length <= 10 ? `<p class="note">Osa vuoroista pysähtyy myös: ${extraLinks}</p>`
+      : `<details><summary class="note">Osa vuoroista pysähtyy myös ${extra.length} muulla pysäkillä</summary>
+          <p class="note">${extraLinks}</p></details>`;
 
     return `<button class="close" aria-label="Sulje" data-close>×</button>
       <h3>${esc(l.name)}</h3>
@@ -482,8 +481,10 @@
   function stopList(l, color) {
     const list = (stops) => `<ol style="--c:${esc(color)}">${stops.map((s) => `<li>${stationLink(s)}</li>`).join("")}</ol>`;
     if (l.stops.length <= 25) return list(l.stops);
-    // Pitkillä bussilinjoilla näytetään ensin vain pääpysäkit.
-    const major = l.stops.filter((s, i) => i === 0 || i === l.stops.length - 1 || state.data.hubs.has(s));
+    // Pitkillä linjoilla näytetään ensin vain pääpysäkit: päätepysäkit, rautatieasemat ja
+    // pysäkit, joiden nimi on kunta tai "kunta las / linja-autoasema / matkakeskus" (data: main).
+    const major = l.stops.filter((s, i) => i === 0 || i === l.stops.length - 1
+      || l.mode === "rail" || state.data.stations[s].main);
     return `${list(major)}<details><summary class="note">Pääpysäkit yllä. Näytä kaikki ${l.stops.length} pysäkkiä</summary>${list(l.stops)}</details>`;
   }
 

@@ -153,7 +153,7 @@ def merge_stops(used: set[str], stations: dict, radius_km: float = 0.6) -> tuple
     for sid in sorted(used):
         base = stations[sid]["n"]
         for _ in range(2):
-            base = PLATFORM_SUFFIX.sub("", base).strip() or base
+            base = PLATFORM_SUFFIX.sub("", base).strip(" ,") or base
         by_name[base].append(sid)
     mapping, merged = {}, {}
     for base, sids in by_name.items():
@@ -175,6 +175,22 @@ def merge_stops(used: set[str], stations: dict, radius_km: float = 0.6) -> tuple
             for x in c:
                 mapping[x] = cid
     return mapping, merged
+
+
+# Pääpysäkki: pelkkä paikkakunnan nimi tai paikkakunta + linja-autoasema/matkakeskus.
+STATION_WORDS = {"las", "l-as", "linja-autoasema", "matkakeskus", "mh", "matkahuolto"}
+MAIN_STOP_SUFFIX = re.compile(r"[\s,]+(las|l-as|linja-autoasema|matkakeskus|mh|matkahuolto)$", re.IGNORECASE)
+
+
+def main_places() -> set[str]:
+    data = json.loads((ROOT / "scripts" / "places.json").read_text(encoding="utf-8"))
+    return {p.casefold() for key in ("kunnat", "muut_taajamat") for p in data.get(key, [])}
+
+
+def is_main_stop(name: str, places: set[str]) -> bool:
+    """Onko pysäkki muotoa "Kunta", "Kunta las", "Kunta, linja-autoasema" tai vastaava."""
+    core = MAIN_STOP_SUFFIX.sub("", name.strip()).strip(" ,")
+    return core.casefold() in places
 
 
 def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
@@ -202,16 +218,21 @@ def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
             votes[trip["stops"][-1][1]][parts[-1]] += 1
     towns = {sid: c.most_common(1)[0][0] for sid, c in votes.items()}
     anchors = [(stations[sid], town) for sid, town in towns.items()]
+    places = main_places()
     used = {s for t in trips.values() for _, s, _ in t["stops"]}
     for sid in used:
         st = stations[sid]
         town = towns.get(sid)
+        if is_main_stop(st["n"], places):
+            st["main"] = True
         if town is None:
             best = min(anchors, key=lambda a: haversine_km(st, a[0]), default=None)
             if best and haversine_km(st, best[0]) <= radius_km:
                 town = best[1]
         if town:
             st["town"] = town
+            if st["n"].casefold() in STATION_WORDS:
+                st["main"] = True  # "Linja-autoasema T" ilman paikkakuntaa
             stem = town.split()[0].casefold()
             stem = stem[:max(4, len(stem) - 2)]  # sallii taivutusmuodot (Kuusamo → Kuusamon)
             if len(st["n"]) <= 2:

@@ -77,7 +77,11 @@ Datan siivous ja linjojen muodostus:
 5. Linjalle valitaan yleisin pysähdysjärjestys ja sen reittiviiva.
 6. Pois jätetään satunnaiset poikkeusvariantit (alle 14 liikennöintipäivää eikä liikennettä
    viitepäivänä) ja liian lyhyet linjat (`min_km`, mitattuna pysäkkien kautta).
-7. Jokaiselle linjalle tallennetaan pituus tietä pitkin (`km`) ja pysäkkitiheys
+7. Pääpysäkit merkitään: pysäkki, jonka nimi on pelkkä paikkakunta tai paikkakunta +
+   "las", "linja-autoasema", "matkakeskus" tai "MH" (esim. "Kaavi MH", "Iisalmi,
+   linja-autoasema"). Paikkakunnat ovat tiedostossa `scripts/places.json` (kunnat ja
+   muut tärkeät taajamat). Pitkien linjojen pysäkkilistassa näytetään ensin vain pääpysäkit.
+8. Jokaiselle linjalle tallennetaan pituus tietä pitkin (`km`) ja pysäkkitiheys
    (`density`) selaimen luokittelua varten.
 
 ### Käsikorjaukset
