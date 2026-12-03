@@ -53,7 +53,11 @@
     "matka:FSR:Quay:8857": "Tyrnävä: Ala-Temmes",
     "matka:FSR:Quay:28806": "Ulvila: Friitala th, Pori",
     "matka:FSR:Quay:95905": "Uusikaarlepyy: Topeliuksen puisto, Pietarsaari",
-    "matka:FSR:Quay:86089": "Ruokolahti: Savontie/Karjalantie, Ruokolahti"
+    "matka:FSR:Quay:86089": "Ruokolahti: Savontie/Karjalantie, Ruokolahti",
+    "matka:FSR:Quay:93140": "Vihti: Vihti (Linjala)",
+    "matka:FSR:Quay:93132": "Vihti: Vihti kirkonkylä tienhaara (pitkän matkan linjojen pikapysäkki)",
+    "matka:FSR:Quay:49404": "Laihia: Kunnantalo",
+    "matka:FSR:Quay:54537": "Laihia: Potila (myös Seinäjoen linja)"
   },
   "no_main_kunnat": [
     "Hattula",
@@ -69,8 +73,6 @@
     "Rusko",
     "Tammela",
     "Ylöjärvi",
-    "Koski Tl",
-    "Laihia",
-    "Vihti"
+    "Koski Tl"
   ]
 }
