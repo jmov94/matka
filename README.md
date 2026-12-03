@@ -150,8 +150,9 @@ pysäkkiä ei enää löydy.
 
 Pääpysäkit, joita nimisääntö ei tunnista, lisätään samaan tiedostoon (`main_stops`).
 Väliaikainen apusivu `tools/paapysakit.html` (julkaistuna `/matka/tools/paapysakit.html`)
-listaa kunnat, joilta pääpysäkki puuttuu, ehdokkaineen kartalla. Ehdokkaat päivitetään
-komennolla `python3 scripts/main_candidates.py`. Sivun ja skriptin voi poistaa, kun
+listaa kunnat, joiden keskustan lähellä (6 km) ei ole pääpysäkkiä, ehdokkaineen kartalla.
+Kuntien keskusten sijainnit (`scripts/kunnat_sijainnit.json`) on haettu Digitransitin
+paikkahausta. Ehdokkaat päivitetään komennolla `python3 scripts/main_candidates.py`. Sivun ja skriptin voi poistaa, kun
 pääpysäkit ovat kunnossa.
 
 ## Uuden lähteen lisääminen

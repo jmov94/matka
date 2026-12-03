@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Väliaikainen työkalu: kunnat, joilta puuttuu pääpysäkki, ja ehdokaspysäkit.
 
-Kirjoittaa tools/paapysakit.json, jota tools/paapysakit.html käyttää. Ehdokkaat:
-pysäkit, joiden nimessä on kunnan nimi (myös genetiivinä, esim. "Uuraisten Shell"),
-sekä kaikki pysäkit 3 km säteellä niiden mediaanisijainnista.
+Kirjoittaa tools/paapysakit.json, jota tools/paapysakit.html käyttää. Kunnalta puuttuu
+pääpysäkki, jos sen keskuksen (scripts/kunnat_sijainnit.json) lähellä ei ole yhtään.
+Ehdokkaat: liikennöidyt pysäkit keskuksen lähellä, eniten linjoja ensin.
 
 Aja scripts/build_data.py:n jälkeen:  python3 scripts/main_candidates.py
 """
@@ -13,6 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+RADIUS_KM = 6
 import sys
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_data import haversine_km  # noqa: E402
@@ -33,28 +34,21 @@ def main():
             continue
         for s in l["stops"] + l["extra"]:
             lines_at[s].append(l["name"])
+    # Kuntien keskusten sijainnit (Digitransitin paikkahaku, taso localadmin).
+    centres = json.loads((ROOT / "scripts" / "kunnat_sijainnit.json").read_text(encoding="utf-8"))
     out = []
     for k in kunnat:
-        kc = k.casefold()
-        stem = kc[:max(4, len(kc) - 2)]
-        named = []
-        for sid, st in stations.items():
-            if not lines_at[sid]:
-                continue
-            t = tokens(st["n"])
-            if kc in t or (t[0].startswith(stem) and len(t[0]) <= len(kc) + 2):
-                named.append(sid)
-        if not named or any(stations[s].get("main") for s in named):
+        if k not in centres:
             continue
-        lat = sorted(stations[s]["lat"] for s in named)[len(named) // 2]
-        lon = sorted(stations[s]["lon"] for s in named)[len(named) // 2]
-        centre = {"lat": lat, "lon": lon}
-        near = {sid for sid, st in stations.items() if lines_at[sid] and haversine_km(st, centre) <= 3}
-        cands = sorted(set(named) | near, key=lambda s: (-len(set(lines_at[s])), haversine_km(stations[s], centre)))
-        out.append({"kunta": k, "center": [lat, lon], "candidates": [
+        centre = {"lat": centres[k][0], "lon": centres[k][1]}
+        near = [(haversine_km(st, centre), sid) for sid, st in stations.items() if lines_at[sid]]
+        near = [(d, sid) for d, sid in near if d <= RADIUS_KM]
+        if not near or any(stations[sid].get("main") for _, sid in near):
+            continue  # pääpysäkki jo lähellä keskustaa tai ei liikennettä
+        cands = sorted(near, key=lambda x: (-len(set(lines_at[x[1]])), x[0]))[:15]
+        out.append({"kunta": k, "center": centres[k], "candidates": [
             {"id": s, "n": stations[s]["n"], "lat": stations[s]["lat"], "lon": stations[s]["lon"],
-             "km": round(haversine_km(stations[s], centre), 1),
-             "lines": sorted(set(lines_at[s]))} for s in cands[:15]]})
+             "km": round(d, 1), "lines": sorted(set(lines_at[s]))} for d, s in cands]})
     path = ROOT / "tools" / "paapysakit.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps({"kunnat": out, "existing": overrides.get("main_stops", {})},

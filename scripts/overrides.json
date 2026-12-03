@@ -6,6 +6,24 @@
   "main_stops": {
     "matka:FSR:Quay:4241": "Kittilä: Hotelli Kittilä, keskusta",
     "matka:FSR:Quay:79929": "Uurainen: Uuraisten Shell, keskusta",
-    "matka:FSR:Quay:9311": "Alajärvi: vanha linja-autoasema"
+    "matka:FSR:Quay:9311": "Alajärvi: vanha linja-autoasema",
+    "vr:TL": "Akaa: Toijala",
+    "matka:FSR:Quay:28271": "Eurajoki: Eurajoki th",
+    "matka:FSR:Quay:72938": "Evijärvi: Viskarinmäki, Evijärvi",
+    "matka:FSR:Quay:27978": "Hanko: Esplanaadi, Hanko",
+    "matka:FSR:Quay:4921": "Hartola: Hartola valtatie",
+    "matka:FSR:Quay:18419": "Ii: Iin Hamina",
+    "matka:FSR:Quay:4162": "Inari: Hotelli Inari",
+    "matka:FSR:Quay:1449": "Janakkala: Janakkala vt, Hämeenlinna",
+    "matka:FSR:Quay:3722": "Joroinen: Joroinen liittymä, valtatie",
+    "matka:FSR:Quay:4244": "Joutsa: Joutsa th",
+    "matka:FSR:Quay:79937": "Kaskinen: Raatihuoneenkatu, Vaasa",
+    "matka:FSR:Quay:53442": "Kaustinen: Pelimannitori, Kaustinen",
+    "matka:FSR:Quay:6980": "Keminmaa: Keminmaa Isohaara, länsipuoli",
+    "matka:FSR:Quay:57706": "Kuusamo: Kuusamo Kelantie",
+    "matka:FSR:Quay:63206": "Kyyjärvi: Kyyjärven Paletti",
+    "matka:FSR:Quay:65756": "Lapinjärvi: Lapinjärvi koulu",
+    "matka:FSR:Quay:36478": "Lemi: Lemi th, Lappeenranta Mutkakatu",
+    "matka:FSR:Quay:53657": "Pelkosenniemi: Pelkosenniemi SEO"
   }
 }
