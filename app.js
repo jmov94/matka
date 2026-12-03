@@ -206,23 +206,31 @@
     if (l.mode !== "bus") return l.baseGroup;
     if (l.fixed_group) return l.fixed_group; // feeds.json: classification.agency_groups
     const c = state.limits;
-    if (l.km >= c.long_km || (l.density <= c.express_density && l.km >= c.express_min_km && endsInBigCity(l))) return "Kaukobussit";
+    if (l.km >= c.long_km || (l.density <= c.express_density && connectsCities(l, c.city_km))) return "Kaukobussit";
     if (l.km >= c.regional_km) return "Seutubussit";
     return "Lyhyet bussilinjat";
   }
 
-  // Lyhyempi kaukobussi alkaa tai päättyy isoon kaupunkiin (feeds.json: classification.big_cities).
+  // Lyhyempi kaukobussi yhdistää kaksi eri kaupunkia (feeds.json: classification.big_cities),
+  // jotka ovat vähintään minKm päässä toisistaan. Esim. Lahti–Parolannummi ei ole kaukoliikennettä.
   let bigCities = null;
-  function endsInBigCity(l) {
+  function connectsCities(l, minKm) {
     const list = state.data.classification?.big_cities;
     if (!list) return true;
     bigCities ??= new Set(list);
     const { stations } = state.data;
-    return [l.stops[0], l.stops[l.stops.length - 1]].some((id) => bigCities.has(stations[id].place));
+    l.cityStops ??= l.stops.map((id) => stations[id]).filter((s) => bigCities.has(s.place));
+    const cs = l.cityStops;
+    for (let i = 0; i < cs.length; i++) {
+      for (let j = i + 1; j < cs.length; j++) {
+        if (cs[i].place !== cs[j].place && map.distance([cs[i].lat, cs[i].lon], [cs[j].lat, cs[j].lon]) >= minKm * 1000) return true;
+      }
+    }
+    return false;
   }
 
   function loadLimits() {
-    const defaults = { express_density: 0.4, express_min_km: 70, long_km: 150, regional_km: 40 };
+    const defaults = { express_density: 0.6, city_km: 60, long_km: 150, regional_km: 40 };
     for (const k of Object.keys(defaults)) {
       if (typeof state.data.classification?.[k] === "number") defaults[k] = state.data.classification[k];
     }
@@ -234,10 +242,10 @@
   }
 
   const LIMIT_FIELDS = [
-    { key: "express_density", label: "Pikavuoro: enintään", unit: "pysäkkiä/km", min: 0.05, max: 1.5, step: 0.05,
-      help: "Linja, jolla on näin harvassa pysäkkejä, on kaukobussi, jos se on riittävän pitkä ja alkaa tai päättyy isoon kaupunkiin." },
-    { key: "express_min_km", label: "Pikavuoro: vähintään", unit: "km", min: 30, max: 150, step: 5,
-      help: "Lyhyemmät harvapysäkkiset linjat (esim. Helsinki–Porvoo) ovat seutubusseja." },
+    { key: "city_km", label: "Kaupunkien väli: vähintään", unit: "km", min: 30, max: 150, step: 5,
+      help: "Kaukobussi yhdistää kaksi isoa kaupunkia, jotka ovat vähintään näin kaukana toisistaan (linnuntietä)." },
+    { key: "express_density", label: "Pysäkkejä enintään", unit: "pysäkkiä/km", min: 0.1, max: 1.5, step: 0.05,
+      help: "Tiheämmin pysähtyvät kaupunkien väliset linjat ovat seutubusseja." },
     { key: "long_km", label: "Pitkä linja: vähintään", unit: "km", min: 50, max: 400, step: 10,
       help: "Näin pitkä linja on kaukobussi, vaikka se pysähtyisi usein (esim. Lapin linjat)." },
     { key: "regional_km", label: "Seutulinja: vähintään", unit: "km", min: 30, max: 150, step: 5,

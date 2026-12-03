@@ -24,7 +24,7 @@ siksi selaimessa pituuden (tietä pitkin) ja pysäkkitiheyden perusteella:
 
 | Ryhmä | Ehto (oletus) | Esimerkkejä |
 |---|---|---|
-| Kaukobussit | vähintään 150 km **tai** enintään 0,4 pysäkkiä/km, vähintään 70 km ja alkaa tai päättyy isoon kaupunkiin (`big_cities`) | OnniBus, FlixBus, Rovaniemi–Ivalo |
+| Kaukobussit | vähintään 150 km **tai** yhdistää kaksi isoa kaupunkia (`big_cities`) vähintään 60 km:n päästä toisistaan ja enintään 0,6 pysäkkiä/km | OnniBus, FlixBus, Rovaniemi–Ivalo |
 | Seutubussit | muut, vähintään 40 km | Jyväskylä–Keuruu, Kajaani–Kuhmo |
 | Lyhyet bussilinjat | alle 40 km (oletuksena piilossa) | Mänttä–Keuruu |
 
