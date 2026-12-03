@@ -53,7 +53,7 @@
         { "id": "koiviston", "name": "Koiviston Auto", "url": "https://www.koivistonauto.fi", "color": "#d6247a",
           "agencies": ["Koiviston Auto Länsi Oy", "Koiviston Auto Länsi, Länsi-Uusimaa", "Koiviston Auto Jyväskylä Oy",
                        "Koiviston auto Porvoo Oy"], "group": "Kaukobussit", "min_km": 30, "show_agency": true },
-        { "id": "flixbus", "name": "FlixBus", "url": "https://www.flixbus.fi", "color": "#73d700",
+        { "id": "flixbus", "name": "FlixBus", "url": "https://www.flixbus.fi", "color": "#f39200",
           "agencies": ["FlixBus Finland Oy"], "group": "Kaukobussit", "type": "FlixBus", "min_km": 20 },
         { "id": "pohjolanmatka", "name": "Pohjolan Matka", "url": "https://www.pohjolanmatka.fi", "color": "#00acc1",
           "agencies": ["Pohjolan Matka", "Pohjolan Turistiauto Oy"], "group": "Kaukobussit", "min_km": 30 },

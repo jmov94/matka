@@ -41,7 +41,7 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 ## Ominaisuudet
 
 - Kaikki linjat kartalla todellista rataa pitkin (GTFS-shapet), väri liikennöitsijän mukaan
-  (VR ja FlixBus omilla vihreillään). Junilla on tumma reunaviiva, joka erottaa ne busseista;
+  (VR vihreällä, FlixBus oranssilla, joka erottuu kartan metsistä). Junilla on tumma reunaviiva, joka erottaa ne busseista;
   taajamajunat katkoviivalla
 - Haku paikkakunnan, aseman, linjan tai yhtiön nimellä. Haku rajaa myös kartan: useampi
   hakusana näyttää vain linjat, jotka kulkevat kaikkien kautta (esim. "jkl oulu" näyttää

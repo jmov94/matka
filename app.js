@@ -15,15 +15,17 @@
   const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat", "Lennot"];
   const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat", "Lennot"]);
   const CLASS_KEY = "matka.luokittelu";
+  const FILTERS_KEY = "matka.suodattimet";
+  const MODES = [["rail", "Junat"], ["bus", "Bussit"], ["air", "Lennot"]];
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
-  const STOP_RADIUS = 4.5;
+  const STOP_RADIUS = 3.5;
   const MAIN_ZOOM = 7; // tästä lähtien näytetään myös bussilinjojen pääpysäkit
   const HUB_ZOOM = 13; // matkakeskusten bussilaiturit näkyvät tästä lähtien
   // Asemamerkit: pääasemat (paikkakunnan nimiset asemat ja linja-autoasemat) isompina ja tummina.
   const STOP_STYLE = {
     minor: { radius: STOP_RADIUS, color: "#333", weight: 2, fillColor: "#fff" },
-    main: { radius: 6.5, color: "#fff", weight: 2.5, fillColor: "#1d2329" },
+    main: { radius: 5, color: "#fff", weight: 2, fillColor: "#1d2329" },
     selected: { radius: 8, color: "#fff", weight: 3, fillColor: "#0b6bcb" },
     bay: { radius: 4.5, color: "#fff", weight: 2, fillColor: "#5f6b76" },
   };
@@ -214,9 +216,15 @@
   function buildFilters() {
     const { data } = state;
     const soloHint = "Kaksoisnapsautus: näytä vain tämä";
-    $("operator-filters").innerHTML = Object.values(data.operators)
-      .map((op) => chip("data-op", op.id, op.name, data.lines.filter((l) => l.op === op.id).length,
-        `<span class="dot${op.id in railOps() ? " rail" : ""}" style="background:${esc(op.color)}"></span>`, true, soloHint))
+    // Liikennöitsijät kulkumuodoittain omille riveilleen (Junat / Bussit / Lennot).
+    const opMode = {};
+    for (const l of data.lines) opMode[l.op] ??= l.mode;
+    $("operator-filters").innerHTML = MODES.filter(([m]) => Object.values(opMode).includes(m))
+      .map(([m, label]) => `<div class="op-row" data-mode="${m}"><span class="mode">${label}</span><div class="chips">${
+        Object.values(data.operators).filter((op) => opMode[op.id] === m)
+          .map((op) => chip("data-op", op.id, op.name, data.lines.filter((l) => l.op === op.id).length,
+            `<span class="dot${m === "rail" ? " rail" : ""}" style="background:${esc(op.color)}"></span>`, true, soloHint))
+          .join("")}</div></div>`)
       .join("");
     const present = new Set(data.lines.map((l) => l.baseGroup));
     const hasBus = data.lines.some((l) => l.mode === "bus");
@@ -230,11 +238,18 @@
       })
       .join("");
     updateGroupCounts();
+    syncChips();
     buildAgencyList();
     if (hasBus) buildLimitControls();
     else $("limits").hidden = true;
-    // Mobiilissa suodattimet ovat oletuksena kiinni, jotta linjalista mahtuu näkyviin.
-    if (matchMedia("(max-width: 760px)").matches) $("filters").open = false;
+    // Suodattimet ovat oletuksena kiinni; auki/kiinni-tila muistetaan.
+    const setOpen = (open) => {
+      $("filters").hidden = !open;
+      $("filter-btn").setAttribute("aria-expanded", open);
+      try { localStorage.setItem(FILTERS_KEY, open ? "1" : ""); } catch { /* yksityinen tila */ }
+    };
+    setOpen((() => { try { return localStorage.getItem(FILTERS_KEY) === "1"; } catch { return false; } })());
+    $("filter-btn").addEventListener("click", () => setOpen($("filters").hidden));
 
     const toggle = (set, v, on) => (on ? set.add(v) : set.delete(v));
     $("filters").addEventListener("click", (e) => {
@@ -295,12 +310,6 @@
     });
   }
 
-  function railOps() {
-    const r = {};
-    for (const l of state.data.lines) if (l.mode === "rail") r[l.op] = true;
-    return r;
-  }
-
   // Yhtiölista lisäasetuksissa: liikennöitsijät, joiden linjoilla on useita alkuperäisiä yhtiöitä.
   function buildAgencyList() {
     const { data } = state;
@@ -339,14 +348,26 @@
   function syncChips() {
     for (const b of document.querySelectorAll(".chip[data-op]")) b.setAttribute("aria-pressed", state.ops.has(b.dataset.op));
     for (const b of document.querySelectorAll(".chip[data-group]")) b.setAttribute("aria-pressed", state.groups.has(b.dataset.group));
+    // Kulkumuodon liikennöitsijärivi piiloon, kun yksikään sen liikennetyypeistä ei ole valittuna.
+    for (const row of document.querySelectorAll(".op-row")) {
+      row.hidden = !state.data.lines.some((l) => l.mode === row.dataset.mode && state.groups.has(l.group));
+    }
   }
 
   function updateFilterSummary(visible) {
     const changed = filtersChanged();
     $("filter-reset").hidden = !changed;
-    const n = state.hiddenAgencies.size;
-    $("filter-summary").textContent = `${visible.length}/${state.data.lines.length} linjaa`
-      + (n ? ` · ${n} ${n === 1 ? "yhtiö" : "yhtiötä"} piilotettu` : "");
+    // Merkki suodatinpainikkeessa: montako asetusta poikkeaa oletuksesta.
+    const dg = state.defaultGroups;
+    const n = Object.keys(state.data.operators).filter((o) => !state.ops.has(o)).length
+      + [...new Set([...dg, ...state.groups])].filter((g) => dg.has(g) !== state.groups.has(g)).length
+      + state.hiddenAgencies.size + (state.onlyRunning ? 0 : 1);
+    $("filter-badge").hidden = !n;
+    $("filter-badge").textContent = n;
+    $("filter-btn").title = n ? `${n} suodatinta muutettu oletuksesta` : "Suodattimet";
+    const h = state.hiddenAgencies.size;
+    $("filter-summary").textContent = `Näkyvissä ${visible.length}/${state.data.lines.length} linjaa`
+      + (h ? ` · ${h} ${h === 1 ? "yhtiö" : "yhtiötä"} piilotettu` : "");
   }
 
   function isVisible(l) {
@@ -489,7 +510,8 @@
         visibleStations.add(l.stops[0]);
         visibleStations.add(l.stops[l.stops.length - 1]);
       }
-      else if (l.mode === "rail") l.stops.forEach((s) => visibleStations.add(s));
+      // Kaukaa katsottuna junista vain pääasemat; pikkuasemat näkyvät lähempää kuten bussipysäkit.
+      else if (l.mode === "rail") l.stops.forEach((s) => (data.stations[s].main || s === l.stops[0] || s === l.stops[l.stops.length - 1]) && visibleStations.add(s));
       else if (l.group === "Kaukobussit") {
         visibleStations.add(l.stops[0]);
         visibleStations.add(l.stops[l.stops.length - 1]);

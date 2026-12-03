@@ -45,10 +45,19 @@ h3 { margin: 0 0 4px; font-size: 1.15rem; }
 
 #search-bar { position: sticky; top: -16px; z-index: 5; background: var(--bg); padding: 4px 0; margin: -4px 0; }
 
-#filters { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px 8px; font-size: 0.88rem; }
-#filters > summary { cursor: pointer; font-weight: 600; padding: 4px 0; display: flex; gap: 6px; align-items: baseline; }
-#filters > summary #filter-summary { font-weight: 400; margin-left: auto; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
+#filters { border: 1px solid var(--line); border-radius: 8px; padding: 2px 10px 8px; font-size: 0.88rem; background: #fbfcfd; }
+#filters > h4 { margin: 8px 0 0; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
+.op-row { display: flex; align-items: baseline; gap: 8px; }
+.op-row .mode { flex: none; width: 3.6rem; font-size: 0.75rem; color: var(--muted); }
+.op-row .chips { flex: 1; }
+#filters .seasonal { margin-top: 8px; font-size: 0.82rem; }
+#filter-btn {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 0.8rem;
+  padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); cursor: pointer;
+}
+#filter-btn:hover, #filter-btn[aria-expanded="true"] { border-color: #c9d1d8; background: #fff; color: var(--fg); }
+#filter-badge { min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 600; line-height: 16px; text-align: center; }
 .chip {
   display: inline-flex; align-items: center; gap: 5px;
   font: inherit; font-size: 0.8rem; line-height: 1.2;
@@ -63,8 +72,7 @@ h3 { margin: 0 0 4px; font-size: 1.15rem; }
 .chip .swatch { width: 14px; color: #555; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .dot.rail, .swatch.rail { box-shadow: 0 0 0 1.5px #1d2329; }
-.filter-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.82rem; }
-.filter-foot .check { flex: 1; }
+.filter-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 0.8rem; }
 #filter-reset { font-size: 0.82rem; white-space: nowrap; }
 .check { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
 .swatch { display: inline-block; width: 18px; height: 4px; border-radius: 2px; flex: none; background: currentColor; }
@@ -148,10 +156,6 @@ h3 { margin: 0 0 4px; font-size: 1.15rem; }
 #limit-controls .note { margin: 4px 0 0; font-size: 0.78rem; }
 button.small { font: inherit; font-size: 0.78rem; padding: 3px 8px; border: 1px solid #c9d1d8; border-radius: 6px; background: #fff; cursor: pointer; white-space: nowrap; }
 button.small:hover { background: var(--hover); }
-#filters > summary { list-style: none; }
-#filters > summary::-webkit-details-marker { display: none; }
-#filters > summary::before { content: "▸"; color: var(--muted); font-size: 0.8rem; width: 10px; }
-#filters[open] > summary::before { content: "▾"; }
 
 #day-bar { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.85rem; }
 #day-btn {

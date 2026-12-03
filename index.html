@@ -24,16 +24,19 @@
         <button type="button" class="small" id="day-next" aria-label="Seuraava päivä">›</button>
         <button type="button" class="linklike" id="day-today" hidden>Tänään</button>
         <div id="cal" role="dialog" aria-label="Valitse päivä" hidden></div>
+        <button type="button" id="filter-btn" aria-expanded="false" aria-controls="filters"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M1.5 3h13l-5 6v4.5l-3 1.5V9z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Suodattimet<span id="filter-badge" hidden></span></button>
       </div>
     </div>
 
-    <details id="filters" open>
-      <summary><span>Suodattimet</span> <span id="filter-summary" class="note"></span></summary>
-      <div class="chips" id="operator-filters" role="group" aria-label="Liikennöitsijä"></div>
+    <div id="filters" hidden>
+      <h4>Liikennetyyppi</h4>
       <div class="chips" id="group-filters" role="group" aria-label="Liikennetyyppi"></div>
+      <h4>Liikennöitsijä</h4>
+      <div id="operator-filters" role="group" aria-label="Liikennöitsijä"></div>
+      <label class="check seasonal"><input type="checkbox" id="show-seasonal"> <span id="seasonal-label">Näytä myös kausilinjat</span></label>
       <div class="filter-foot">
-        <label class="check"><input type="checkbox" id="show-seasonal"> <span id="seasonal-label">Näytä myös kausilinjat</span></label>
-        <button type="button" id="filter-reset" class="linklike" hidden>Palauta</button>
+        <span id="filter-summary" class="note"></span>
+        <button type="button" id="filter-reset" class="linklike" hidden>Palauta oletukset</button>
       </div>
       <details id="more">
         <summary>Lisäasetukset</summary>
@@ -51,7 +54,7 @@
           <div id="limit-controls"></div>
         </div>
       </details>
-    </details>
+    </div>
 
     <section id="detail" hidden></section>
 
