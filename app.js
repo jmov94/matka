@@ -61,7 +61,11 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Puhekieliset paikkakuntalyhenteet (normalisoitu muoto → paikkakunta normalisoituna).
   const SEARCH_ALIASES = {
-    jkl: "jyvaskyla",
+    hki: "helsinki", tre: "tampere", tku: "turku", jkl: "jyvaskyla", lpr: "lappeenranta",
+    jns: "joensuu", mkl: "mikkeli", sjk: "seinajoki", kpo: "kuopio", hml: "hameenlinna",
+    kok: "kokkola", kaj: "kajaani", pri: "pori",
+    // Rovaniemi: VR:n koodi "roi" tulee asemakoodeista; lisäksi lentoaseman koodit ja puhekieli.
+    rvn: "rovaniemi", efro: "rovaniemi", rollo: "rovaniemi",
   };
   const norm = (s) => s.toLocaleLowerCase("fi").normalize("NFD").replace(/[̀-ͯ]/g, "");
 
