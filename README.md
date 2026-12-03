@@ -5,7 +5,8 @@ Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
 - **VR**: kaukojunat (Pendolino, InterCity, yöjunat) ja taajamajunat
 - **OnniBus** ja **FlixBus**
 - **Wiimax** (sisältää syksyllä 2026 ostetun Eskelisen Lapin Linjat), **Pohjolan Matka**,
-  **Koiviston Auto** ja **Savonlinja** omina liikennöitsijöinään
+  **Koiviston Auto** (OnniBusin omistaja, siksi samalla värillä) ja **Savonlinja** omina
+  liikennöitsijöinään
 - **Muut bussiyhtiöt**: kaikki muut valtakunnallisen koonnin kuntien väliset
   bussilinjat, joiden pituus on yli 30 km (noin 90 yhtiötä). Yksittäisiä yhtiöitä voi
   valita ja piilottaa suodattimen "Yhtiöt"-listasta.
