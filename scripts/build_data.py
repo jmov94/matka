@@ -477,8 +477,11 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         # Junat: asema on pääasema, jos sen nimi on paikkakunta (Tampere, Seinäjoki ...).
         places = main_places()
         for sid in {s for t in trips.values() for _, s, _ in t["stops"]}:
-            if is_main_stop(stations[sid]["n"], places)[0]:
+            core = is_main_stop(stations[sid]["n"], places)[0]
+            if core:
                 stations[sid]["main"] = True
+                name = stations[sid]["n"]
+                stations[sid]["town"] = name if name.casefold() == core else core.title()
 
     # Ryhmittely linjoiksi. Junat: liikennöitsijä, ryhmä ja päätepysäkit.
     # Bussit: liikennöitsijän reitin nimi (esim. "Helsinki - Jyväskylä - Oulu").
@@ -660,7 +663,8 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if seen_ids[line["id"]] > 1:
             line["id"] += f"-{seen_ids[line['id']]}"
     out_lines.sort(key=lambda l: (l["group"], -len(l["stops"]), l["name"]))
-    out_stations = {f"{fid}:{s}": {k: v for k, v in stations[s].items() if k != "town"}
+    # Paikkakunta säilytetään vain pääpysäkeille (selaimen suosituimmat yhteysvälit).
+    out_stations = {f"{fid}:{s}": {k: v for k, v in stations[s].items() if k != "town" or stations[s].get("main")}
                     for s in sorted(used_stations)}
     source = {
         "id": fid,
@@ -786,6 +790,8 @@ def merge_hubs(result: dict, rail_mode: str = "rail", near_km: float = 0.15, max
     for bid, rid in mapping.items():
         r, b = stations[rid], stations.pop(bid)
         r["main"] = r.get("main", False) or b.get("main", False)
+        if "town" not in r and "town" in b:
+            r["town"] = b["town"]
         # Bussilaiturien sijainnit ("hub"): sivu piirtää ne lähelle zoomattaessa aseman ympärille.
         bays = r.setdefault("hub", [])
         if haversine_km(r, b) > 0.03 and all(haversine_km({"lat": la, "lon": lo}, b) > 0.03 for la, lo in bays):
@@ -877,11 +883,34 @@ def apply_overrides(result: dict) -> None:
                 break
     for key in names.keys() - used:
         print(f"overrides.json: pysäkkiä '{key}' ei löytynyt", file=sys.stderr)
-    for sid in overrides.get("main_stops", {}):
+    for sid, note in overrides.get("main_stops", {}).items():
         if sid in result["stations"]:
             result["stations"][sid]["main"] = True
+            if ":" in note:  # "Kunta: selite"
+                result["stations"][sid]["place"] = note.split(":")[0].strip()
         else:
             print(f"overrides.json: pääpysäkkiä '{sid}' ei löytynyt", file=sys.stderr)
+    # Pääpysäkin paikkakunta ("place") selaimen yhteysvälilistaa varten: käsin annettu,
+    # nimestä tunnistettu kunta tai viimeisenä reittinimistä päätelty paikkakunta.
+    # Myös linjojen päätepysäkeille, jotta yhteysväli löytyy, vaikka päätepysäkki ei ole pääpysäkki.
+    places = main_places()
+    kunta_of = {k.casefold(): v for k, v in json.loads((ROOT / "scripts" / "places.json").read_text(encoding="utf-8"))
+                .get("kunta", {}).items() if not k.startswith("_")}
+    ends = {l["stops"][i] for l in result["lines"] for i in (0, -1)}
+    for sid, st in result["stations"].items():
+        town = st.pop("town", None)
+        if not (st.get("main") or sid in ends) or "place" in st:
+            continue
+        core = is_main_stop(st["n"], places)[0]
+        if core in places:
+            i = st["n"].casefold().find(core)
+            place = st["n"][i:i + len(core)] if i >= 0 else core.title()
+        elif town or st.get("main"):
+            place = town or st["n"]
+        else:
+            continue
+        # Kunnan osa (taajama, kaupunginosa) → kunta, jotta esim. Tikkurila ja Helsinki-Vantaa ovat Vantaata.
+        st["place"] = kunta_of.get(place.casefold(), place)
 
 
 def main():

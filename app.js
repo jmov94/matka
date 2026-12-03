@@ -646,9 +646,63 @@
         .join("");
     }
 
+    if (!query && !state.showAllLines) {
+      // Oletusnäkymä: suosituimmat yhteysvälit valittuna päivänä (napsautus hakee välin linjat).
+      const pairs = topPairs(visible);
+      $("list-title").textContent = `Suosituimmat yhteysvälit, ${dayLabel(state.dayIdx)}`;
+      html += pairs.map((p) => `<li class="pair-item" data-query="${esc(`${p.a} ${p.b}`)}">
+          <span class="name">${esc(p.a)} – ${esc(p.b)}</span>
+          <span class="count">${p.n} vuoroa</span>
+          <span class="meta">${esc(p.parts.join(" · "))} · ${p.lines.size} linjaa</span></li>`).join("");
+      html += `<li class="more-item" data-all-lines="1">Näytä kaikki linjat (${visible.length})</li>`;
+      list.innerHTML = html;
+      return;
+    }
     $("list-title").textContent = `Linjat (${visible.length})`;
+    if (!query) html += `<li class="more-item" data-all-lines="0">← Suosituimmat yhteysvälit</li>`;
     html += visible.map(lineItem).join("");
     list.innerHTML = html || `<li class="empty">Ei osumia.</li>`;
+  }
+
+  // Yhteysväli = kahden eri paikkakunnan pääpysäkit (tai päätepysäkit) samalla linjalla, yli 30 km välein.
+  // Vuorot lasketaan linjan päivän vuoromäärästä (molemmat suunnat). Lähijunat, lähiliikenne ja
+  // lennot (ei vuoromääriä) eivät ole mukana, jotta kaukoliikenteen välit nousevat esiin.
+  const PAIR_MIN_KM = 30;
+  const PAIR_MERGE_KM = 20;
+  function topPairs(visible, limit = 25) {
+    const { stations } = state.data;
+    const pairs = new Map();
+    for (const l of visible) {
+      if (!l.total || l.mode === "local" || l.mode === "air" || l.group === "Lähijunat") continue;
+      const stops = [];
+      const seen = new Set();
+      for (const id of l.stops) {
+        const s = stations[id];
+        const place = s.place || (s.main ? s.n : null);
+        if (!place || seen.has(place)) continue;
+        seen.add(place);
+        // Linjalla alle 20 km edellisestä paikkakunnasta oleva (esim. Tikkurila Helsingin jälkeen)
+        // yhdistetään siihen, ettei sama vuoro näy sekä Helsinki–X- että Vantaa–X-välinä.
+        if (stops.some((k) => map.distance([k.lat, k.lon], [s.lat, s.lon]) < PAIR_MERGE_KM * 1000)) continue;
+        stops.push(s);
+      }
+      for (let i = 0; i < stops.length; i++) {
+        for (let j = i + 1; j < stops.length; j++) {
+          const [x, y] = [stops[i], stops[j]];
+          if (map.distance([x.lat, x.lon], [y.lat, y.lon]) < PAIR_MIN_KM * 1000) continue;
+          const [a, b] = [x.place || x.n, y.place || y.n].sort((p, q) => p.localeCompare(q, "fi"));
+          const key = `${a}|${b}`;
+          let p = pairs.get(key);
+          if (!p) pairs.set(key, (p = { a, b, n: 0, lines: new Set(), modes: {} }));
+          p.n += l.total;
+          p.lines.add(l.id);
+          const m = l.mode === "rail" ? "junat" : "bussit";
+          p.modes[m] = (p.modes[m] || 0) + l.total;
+        }
+      }
+    }
+    return [...pairs.values()].sort((p, q) => q.n - p.n).slice(0, limit)
+      .map((p) => ({ ...p, parts: Object.entries(p.modes).sort((x, y) => y[1] - x[1]).map(([m, n]) => `${m} ${n}`) }));
   }
 
   // Asemahaku: jokaisen hakusanan pitää osua nimeen. Järjestys: pääasemat ensin, sitten osuman
@@ -679,22 +733,27 @@
     l.meta ??= norm([l.name, ...l.types, ...l.codes, l.agency || "", ...(l.airlines || []), state.data.operators[l.op].name].join(" "));
     return words.every((alts) => alts.some((w) => l.meta.includes(w) || l.served.some((id) => {
       const s = stations[id];
-      const tokens = (s.tokens ??= (s.norm ??= norm(s.n)).split(/[\s,()/-]+/).filter(Boolean));
+      const tokens = stationTokens(s);
       return tokens.includes(w) || ((s.main || l.mode === "rail") && tokens.some((t) => t.startsWith(w)));
     })));
+  }
+
+  // Pysäkin hakusanat: nimi ja pääpysäkeillä myös paikkakunta (esim. Pännäinen → Pedersöre).
+  function stationTokens(s) {
+    return (s.tokens ??= [...new Set(norm(`${s.n} ${s.place || ""}`).split(/[\s,()/-]+/).filter(Boolean))]);
   }
 
   function searchStations(words) {
     const out = [];
     for (const [id, s] of Object.entries(state.data.stations)) {
       const name = (s.norm ??= norm(s.n));
-      const tokens = (s.tokens ??= name.split(/[\s,()/-]+/).filter(Boolean));
+      const tokens = stationTokens(s);
       // Useammalla hakusanalla jokaisen pitää osua sanan alkuun ("jkl oulu" ei löydä
       // "Ammattikoulu, Jyväskylä"). Yksittäinen sana saa osua myös keskelle sanaa
       // (esim. "satama" → "Länsisatama"), mutta sellaiset osumat järjestetään viimeisiksi.
       const hit = words.length > 1
         ? (w) => tokens.some((t) => t.startsWith(w))
-        : (w) => name.includes(w);
+        : (w) => name.includes(w) || tokens.some((t) => t.startsWith(w));
       if (!words.every((alts) => alts.some(hit))) continue;
       let tier = 0;
       for (const alts of words) {
@@ -751,6 +810,16 @@
   $("line-list").addEventListener("click", (e) => {
     const li = e.target.closest("li");
     if (!li) return;
+    if (li.dataset.allLines) {
+      state.showAllLines = li.dataset.allLines === "1";
+      refresh();
+      return;
+    }
+    if (li.dataset.query) {
+      $("search").value = li.dataset.query;
+      $("search").dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
     if (li.dataset.line) select({ type: "line", id: li.dataset.line }, true);
     if (li.dataset.station) select({ type: "station", id: li.dataset.station }, true);
   });

@@ -228,3 +228,6 @@ a.linklike { text-decoration: none; }
 #line-list .station-item.main .name::before { color: #1d2329; font-size: 0.85rem; vertical-align: 1px; }
 #list-title.loading::after { content: " · ladataan…"; font-weight: normal; color: #888; }
 #list-title.zoomhint::after { content: " · lähiliikenne näkyy, kun zoomaat lähemmäs"; font-weight: normal; color: #888; font-size: 0.8em; }
+#line-list .more-item { color: var(--accent, #1a6fd1); cursor: pointer; font-size: 0.85rem; padding: 8px 4px; }
+#line-list .more-item:hover { text-decoration: underline; }
+#line-list .pair-item { cursor: pointer; }
