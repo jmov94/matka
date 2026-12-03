@@ -293,7 +293,7 @@ def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
             stem = stem[:max(4, len(stem) - 2)]  # sallii taivutusmuodot (Kuusamo → Kuusamon)
             if len(st["n"]) <= 2:
                 st["n"] = town  # lähdedatassa pelkkä laiturikirjain
-            elif stem not in st["n"].casefold():
+            elif stem not in st["n"].casefold() and not any(f in st["n"].casefold() for f in foreign if len(f) >= 6):
                 st["n"] = f"{st['n']}, {town}"
 
 
