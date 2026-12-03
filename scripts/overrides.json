@@ -1,5 +1,5 @@
 {
-  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi. main_stops: pysäkit (id), jotka merkitään paikkakunnan pääpysäkiksi, kun nimisääntö ei tunnista keskustan pysäkkiä; avaimena id, arvona selite.",
+  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi. main_stops: pysäkit (id), jotka merkitään paikkakunnan pääpysäkiksi, kun nimisääntö ei tunnista keskustan pysäkkiä; avaimena id, arvona selite. no_main_kunnat: kunnat, joille ei haluta pääpysäkkiä (valintasivu ohittaa ne).",
   "stop_names": {
     "Turun linja-autoasema, Turku": "Turun linja-autoasema"
   },
@@ -24,6 +24,50 @@
     "matka:FSR:Quay:63206": "Kyyjärvi: Kyyjärven Paletti",
     "matka:FSR:Quay:65756": "Lapinjärvi: Lapinjärvi koulu",
     "matka:FSR:Quay:36478": "Lemi: Lemi th, Lappeenranta Mutkakatu",
-    "matka:FSR:Quay:53657": "Pelkosenniemi: Pelkosenniemi SEO"
-  }
+    "matka:FSR:Quay:53657": "Pelkosenniemi: Pelkosenniemi SEO",
+    "matka:FSR:Quay:52681": "Espoo: Lommila, Matinkylä",
+    "matka:FSR:Quay:31761": "Hankasalmi: Hankasalmen kirkko",
+    "matka:FSR:Quay:74308": "Hollola: Salpakangas vt, Lahti",
+    "matka:FSR:Quay:2496": "Iitti: Kausala Torinmäki",
+    "matka:FSR:Quay:40551": "Kruunupyy: Kruunupyy st1",
+    "matka:FSR:Quay:68354": "Luumäki: Taavetti, Marttilantie",
+    "matka:FSR:Quay:64149": "Maalahti: Köpings th, Vaasa",
+    "matka:FSR:Quay:45881": "Marttila: Marttila keskusta",
+    "matka:FSR:Quay:46228": "Masku: Masku VT",
+    "matka:FSR:Quay:47653": "Mynämäki: Mynämäki Yläne TH, Mietoinen",
+    "matka:FSR:Quay:56652": "Nakkila: Nakkila th",
+    "matka:FSR:Quay:38180": "Nousiainen: Nousiainen TH, Mietoinen",
+    "matka:FSR:Quay:41620": "Nurmijärvi: Nurmijärvi liittymä, Perttula",
+    "matka:FSR:Quay:34785": "Padasjoki: Padasjoen ABC (kääntöpaikka)",
+    "vr:PNÄ": "Pedersöre: Pännäinen",
+    "matka:FSR:Quay:66203": "Pornainen: Latiskantie, Pornainen",
+    "matka:FSR:Quay:70838": "Pyhtää: Pyhtää liittymä",
+    "matka:FSR:Quay:67573": "Rautalampi: Asematalo, Rautalampi",
+    "matka:FSR:Quay:94931": "Rautjärvi: Simpele, Roihankatu",
+    "matka:FSR:Quay:60005": "Savukoski: Lyytin Puoti, Savukoski",
+    "vr:RKI": "Siikajoki: Ruukki",
+    "matka:FSR:Quay:58378": "Siikalatva: Pulkkila",
+    "matka:FSR:Quay:16711": "Somero: Kiiruun koulu, Somero",
+    "matka:FSR:Quay:70972": "Taivassalo: Taivassalo th, Kustavi",
+    "matka:FSR:Quay:94876": "Toivakka: Viisarimäki, Rutalahti",
+    "matka:FSR:Quay:8857": "Tyrnävä: Ala-Temmes",
+    "matka:FSR:Quay:28806": "Ulvila: Friitala th, Pori",
+    "matka:FSR:Quay:95905": "Uusikaarlepyy: Topeliuksen puisto, Pietarsaari"
+  },
+  "no_main_kunnat": [
+    "Hattula",
+    "Ikaalinen",
+    "Järvenpää",
+    "Kauniainen",
+    "Kontiolahti",
+    "Muurame",
+    "Oripää",
+    "Pirkkala",
+    "Pyhäjärvi",
+    "Pöytyä",
+    "Rusko",
+    "Tammela",
+    "Ylöjärvi",
+    "Koski Tl"
+  ]
 }

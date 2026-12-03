@@ -38,7 +38,7 @@ def main():
     centres = json.loads((ROOT / "scripts" / "kunnat_sijainnit.json").read_text(encoding="utf-8"))
     out = []
     for k in kunnat:
-        if k not in centres:
+        if k not in centres or k in overrides.get("no_main_kunnat", []):
             continue
         centre = {"lat": centres[k][0], "lon": centres[k][1]}
         near = [(haversine_km(st, centre), sid) for sid, st in stations.items() if lines_at[sid]]
