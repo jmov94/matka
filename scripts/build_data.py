@@ -774,8 +774,7 @@ def add_flights(result: dict) -> None:
             stations[sid] = {"n": ap["n"], "lat": ap["lat"], "lon": ap["lon"]}
         if not stations[sid]["n"].startswith(ap["n"]):
             stations[sid]["n"] = ap["n"]  # esim. "Jyväskylä lentoasema, Uurainen" → "Jyväskylän lentoasema"
-        stations[sid]["main"] = True
-        stations[sid]["airport"] = code
+        stations[sid]["airport"] = code  # ei pääpysäkki: kaupungin pääasema pysyy haussa ja kartalla ensisijaisena
         ids[code] = sid
     def operator(airlines):
         for op in cfg["operators"]:
