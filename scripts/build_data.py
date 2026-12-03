@@ -739,6 +739,62 @@ def merge_hubs(result: dict, rail_mode: str = "rail", near_km: float = 0.15, max
           file=sys.stderr)
 
 
+def flight_arc(a: dict, b: dict, n: int = 24) -> list:
+    """Lentoreitti kaarena (erottuu maaliikenteen suorista väleistä). Kaari taipuu
+    kulkusuunnasta oikealle 12 % reitin pituudesta."""
+    k = math.cos(math.radians((a["lat"] + b["lat"]) / 2))  # pituusasteet lyhyempiä pohjoisessa
+    ax, ay, bx, by = a["lon"] * k, a["lat"], b["lon"] * k, b["lat"]
+    mx, my = (ax + bx) / 2 + (by - ay) * 0.12, (ay + by) / 2 - (bx - ax) * 0.12
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        x = (1 - t) ** 2 * ax + 2 * (1 - t) * t * mx + t * t * bx
+        y = (1 - t) ** 2 * ay + 2 * (1 - t) * t * my + t * t * by
+        pts.append([round(y, 4), round(x / k, 4)])
+    return pts
+
+
+def add_flights(result: dict) -> None:
+    """Kotimaan lentoreitit scripts/flights.json-tiedostosta (vain reitit, ei aikatauluja).
+    Kenttä liitetään olemassa olevaan lentoasemapysäkkiin, jos sellainen on lähellä,
+    jotta aseman tiedoissa näkyvät myös kentälle kulkevat bussit."""
+    path = ROOT / "scripts" / "flights.json"
+    if not path.exists():
+        return
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    stations = result["stations"]
+    ids = {}
+    for code, ap in cfg["airports"].items():
+        near = [(haversine_km(ap, st), sid) for sid, st in stations.items()
+                if "lentoasema" in st["n"].split(",")[0].casefold()
+                and not st["n"].split(",")[0].casefold().endswith(" th")]
+        dist, sid = min(near, default=(99, None))
+        if dist > 1.2:
+            sid = f"air:{code}"
+            stations[sid] = {"n": ap["n"], "lat": ap["lat"], "lon": ap["lon"]}
+        if not stations[sid]["n"].startswith(ap["n"]):
+            stations[sid]["n"] = ap["n"]  # esim. "Jyväskylä lentoasema, Uurainen" → "Jyväskylän lentoasema"
+        stations[sid]["main"] = True
+        stations[sid]["airport"] = code
+        ids[code] = sid
+    def operator(airlines):
+        for op in cfg["operators"]:
+            if op["airlines"] == "*" or set(airlines) <= set(op["airlines"]) or op["airlines"][0] in airlines:
+                return op
+    for a, b, airlines in cfg["routes"]:
+        op = operator(airlines)
+        pa, pb = cfg["airports"][a], cfg["airports"][b]
+        result["operators"].setdefault(op["id"], {k: op[k] for k in ("id", "name", "url", "color") if k in op})
+        line = {"id": f"air:{a}-{b}", "op": op["id"], "mode": "air", "group": "Lennot", "types": [],
+                "name": f"{pa['town']} – {pb['town']}", "stops": [ids[a], ids[b]], "extra": [],
+                "shape": flight_arc(pa, pb), "km": round(haversine_km(pa, pb)), "codes": [],
+                "airlines": airlines, "period": cfg["season"], "season": cfg["season_name"]}
+        if op["airlines"] == "*":
+            line["agency"] = ", ".join(airlines)  # suodatettavissa yhtiöittäin lisäasetuksista
+        result["lines"].append(line)
+    result["sources"].append(cfg["source"])
+
+
 def apply_overrides(result: dict) -> None:
     """Soveltaa scripts/overrides.json -tiedoston käsikorjaukset."""
     path = ROOT / "scripts" / "overrides.json"
@@ -803,6 +859,7 @@ def main():
             line["fixed_group"] = agency_groups[agency]
     merge_hubs(result)
     apply_overrides(result)
+    add_flights(result)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Kirjoitettu {OUT} ({OUT.stat().st_size // 1024} kt)", file=sys.stderr)

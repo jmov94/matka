@@ -1,0 +1,57 @@
+{
+  "_comment": "Kotimaan lentoreitit ilman aikatauluja. Lähde: Finavian kausittainen reittilistaus (talvikausi 2026–2027, julkaistu 8.10.2026): https://www.finavia.fi/en/newsroom/2026/route-listing-where-can-you-fly-finavia-airports-during-winter-season-2026-2027 . Päivitä käsin kauden vaihtuessa (kesäkausi alkaa 28.3.2027). Koordinaatit ovat lentoasemien likimääräiset sijainnit; build_data.py liittää kentän samannimiseen lentoasemapysäkkiin, jos sellainen on alle 1,2 km päässä.",
+  "source": {
+    "id": "lennot",
+    "name": "Kotimaan lentoreitit (ei aikatauluja)",
+    "attribution": "Finavia, reittilistaus talvikausi 2026–2027",
+    "validFrom": "20261025",
+    "validTo": "20270327"
+  },
+  "season": ["2026-10-25", "2027-03-27"],
+  "season_name": "talvikausi 2026–2027",
+  "operators": [
+    { "id": "finnair", "name": "Finnair", "url": "https://www.finnair.com/fi", "color": "#0b1560", "airlines": ["Finnair"] },
+    { "id": "lentoyhtiot", "name": "Muut lentoyhtiöt", "url": "https://www.finavia.fi/fi", "color": "#8a5a2b", "airlines": "*" }
+  ],
+  "airports": {
+    "HEL": { "n": "Helsinki-Vantaan lentoasema", "town": "Helsinki", "lat": 60.3172, "lon": 24.9633 },
+    "IVL": { "n": "Ivalon lentoasema", "town": "Ivalo", "lat": 68.6073, "lon": 27.4053 },
+    "JOE": { "n": "Joensuun lentoasema", "town": "Joensuu", "lat": 62.6629, "lon": 29.6075 },
+    "JYV": { "n": "Jyväskylän lentoasema", "town": "Jyväskylä", "lat": 62.3995, "lon": 25.6783 },
+    "KAJ": { "n": "Kajaanin lentoasema", "town": "Kajaani", "lat": 64.2855, "lon": 27.6924 },
+    "KEM": { "n": "Kemi-Tornion lentoasema", "town": "Kemi-Tornio", "lat": 65.7787, "lon": 24.5821 },
+    "KTT": { "n": "Kittilän lentoasema", "town": "Kittilä", "lat": 67.7010, "lon": 24.8468 },
+    "KOK": { "n": "Kokkola-Pietarsaaren lentoasema", "town": "Kokkola-Pietarsaari", "lat": 63.7212, "lon": 23.1431 },
+    "KUO": { "n": "Kuopion lentoasema", "town": "Kuopio", "lat": 63.0071, "lon": 27.7978 },
+    "KAO": { "n": "Kuusamon lentoasema", "town": "Kuusamo", "lat": 65.9876, "lon": 29.2394 },
+    "MHQ": { "n": "Maarianhaminan lentoasema", "town": "Maarianhamina", "lat": 60.1222, "lon": 19.8982 },
+    "OUL": { "n": "Oulun lentoasema", "town": "Oulu", "lat": 64.9301, "lon": 25.3546 },
+    "POR": { "n": "Porin lentoasema", "town": "Pori", "lat": 61.4617, "lon": 21.8000 },
+    "RVN": { "n": "Rovaniemen lentoasema", "town": "Rovaniemi", "lat": 66.5648, "lon": 25.8304 },
+    "SVL": { "n": "Savonlinnan lentoasema", "town": "Savonlinna", "lat": 61.9431, "lon": 28.9451 },
+    "TMP": { "n": "Tampere-Pirkkalan lentoasema", "town": "Tampere", "lat": 61.4141, "lon": 23.6044 },
+    "TKU": { "n": "Turun lentoasema", "town": "Turku", "lat": 60.5141, "lon": 22.2628 },
+    "VAA": { "n": "Vaasan lentoasema", "town": "Vaasa", "lat": 63.0507, "lon": 21.7622 }
+  },
+  "routes": [
+    ["HEL", "IVL", ["Finnair"]],
+    ["HEL", "JOE", ["Finnair"]],
+    ["HEL", "JYV", ["Finnair"]],
+    ["HEL", "KAJ", ["Finnair"]],
+    ["HEL", "KEM", ["Finnair"]],
+    ["HEL", "KTT", ["Finnair"]],
+    ["HEL", "KOK", ["Finnair"]],
+    ["HEL", "KUO", ["Finnair"]],
+    ["HEL", "KAO", ["Finnair"]],
+    ["HEL", "MHQ", ["Finnair"]],
+    ["HEL", "OUL", ["Finnair"]],
+    ["HEL", "POR", ["Budapest Aircraft Service"]],
+    ["HEL", "RVN", ["Finnair", "Norwegian"]],
+    ["HEL", "SVL", ["Budapest Aircraft Service"]],
+    ["HEL", "TMP", ["Finnair"]],
+    ["HEL", "TKU", ["Finnair"]],
+    ["HEL", "VAA", ["Finnair"]],
+    ["OUL", "TMP", ["Finnair"]],
+    ["TKU", "MHQ", ["populAir"]]
+  ]
+}

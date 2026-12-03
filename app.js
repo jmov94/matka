@@ -9,10 +9,11 @@
     "Kaukobussit": { weight: 3, dashArray: null },
     "Seutubussit": { weight: 2, dashArray: null },
     "Lyhyet bussilinjat": { weight: 1.5, dashArray: null },
+    "Lennot": { weight: 2, dashArray: null },
   };
   // Ryhmien järjestys suodattimissa. Lyhyet linjat ovat oletuksena piilossa.
-  const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat"];
-  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat"]);
+  const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat", "Lennot"];
+  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat", "Lennot"]);
   const CLASS_KEY = "matka.luokittelu";
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
@@ -91,7 +92,6 @@
       l.baseGroup = l.group;
       l.group = classify(l);
       l.last = l.period ? Math.min(dayIndex(l.period[1]), data.window.days - 1) : -1;
-      l.search = norm([l.name, ...l.types, ...l.codes, l.agency || "", ...l.stops.map((s) => data.stations[s].n), data.operators[l.op].name].join(" "));
       for (const s of l.served) {
         if (!data.linesByStation.has(s)) data.linesByStation.set(s, []);
         data.linesByStation.get(s).push(l);
@@ -450,7 +450,9 @@
 
   function refresh() {
     const { data, selected } = state;
-    const visible = data.lines.filter(isVisible);
+    // Haku rajaa myös kartan: "jkl oulu" näyttää vain linjat, jotka kulkevat molempien kautta.
+    const words = state.query ? queryWords(state.query) : null;
+    const visible = data.lines.filter((l) => isVisible(l) && (!words || lineMatches(l, words)));
     const visibleIds = new Set(visible.map((l) => l.id));
 
     // Linjat kartalla
@@ -481,7 +483,7 @@
     const showMinor = map.getZoom() >= MINOR_STOP_ZOOM;
     const showMain = map.getZoom() >= MAIN_ZOOM;
     for (const l of visible) {
-      if (showMinor) l.stops.forEach((s) => visibleStations.add(s));
+      if (showMinor || l.mode === "air") l.stops.forEach((s) => visibleStations.add(s));
       else if (showMain && l.mode === "bus") {
         l.stops.forEach((s) => data.stations[s].main && visibleStations.add(s));
         visibleStations.add(l.stops[0]);
@@ -537,15 +539,12 @@
     let html = "";
 
     if (query) {
-      const words = queryWords(query);
-      const stations = searchStations(words).slice(0, 6);
+      const stations = searchStations(queryWords(query)).slice(0, 6);
       html += stations
         .map(({ id, s, n }) => `<li class="station-item${s.main ? " main" : ""}" data-station="${esc(id)}"><span></span>
             <span class="name">${esc(s.n)}</span>
             <span class="count">${n} linjaa</span></li>`)
         .join("");
-      // Jokaisen hakusanan pitää löytyä (esim. "lappeenranta jyväskylä").
-      visible = visible.filter((l) => words.every((alts) => alts.some((w) => l.search.includes(w))));
     }
 
     $("list-title").textContent = `Linjat (${visible.length})`;
@@ -570,6 +569,20 @@
       const alts = [w, ...(SEARCH_ALIASES[w] ? [SEARCH_ALIASES[w]] : []), ...(codeAliases[w] ? [codeAliases[w]] : [])];
       return [...new Set(alts)];
     });
+  }
+
+  // Linja osuu hakuun, kun jokainen hakusana löytyy linjan nimestä, tunnuksista tai
+  // liikennöitsijästä TAI jostain sen pysäkistä. Pysäkin nimessä sanan pitää olla kokonainen
+  // (esim. ", Kaavi"); pääpysäkeillä riittää sanan alku (taivutusmuodot: "Jyväskylän").
+  // Näin "oulu" ei osu Ouluntien pysäkkeihin.
+  function lineMatches(l, words) {
+    const { stations } = state.data;
+    l.meta ??= norm([l.name, ...l.types, ...l.codes, l.agency || "", ...(l.airlines || []), state.data.operators[l.op].name].join(" "));
+    return words.every((alts) => alts.some((w) => l.meta.includes(w) || l.served.some((id) => {
+      const s = stations[id];
+      const tokens = (s.tokens ??= (s.norm ??= norm(s.n)).split(/[\s,()/-]+/).filter(Boolean));
+      return tokens.includes(w) || ((s.main || l.mode === "rail") && tokens.some((t) => t.startsWith(w)));
+    })));
   }
 
   function searchStations(words) {
@@ -598,12 +611,13 @@
         <span class="swatch ${st.dashArray ? "dashed" : ""} ${l.mode === "rail" ? "rail" : ""}" style="color:${esc(color)}"></span>
         <span class="name">${esc(l.name)}</span>
         <span class="count">${dayCount(l)}</span>
-        <span class="meta">${esc(metaLine(l))} · ${l.stops.length} pysähdystä</span>
+        <span class="meta">${esc(metaLine(l))}${l.mode === "air" ? "" : ` · ${l.stops.length} pysähdystä`}</span>
       </li>`;
   }
 
   // Valitun päivän vuoromäärä listaan: "4 vuoroa", arvio "≈ 4 vuoroa", tai liikennöintipäivät.
   function dayCount(l) {
+    if (l.mode === "air") return `<span title="Lennoista ei ole aikatauluja">reitti</span>`;
     const day = dayLabel(state.dayIdx);
     if (l.total) {
       return l.today.est
@@ -615,6 +629,7 @@
   }
 
   function metaLine(l) {
+    if (l.mode === "air") return `${l.airlines.join(", ")} · ${l.km} km`;
     const parts = [l.agency || state.data.operators[l.op].name];
     const types = l.types.filter((t) => t !== parts[0]);
     if (types.length) parts.push(types.join(", "));
@@ -724,6 +739,13 @@
     const i = state.dayIdx;
     const monday = i - (i % 7); // ikkuna alkaa maanantaista
     for (const l of state.data.lines) {
+      if (!l.tt) {
+        // Lennot: vain reitti, ei aikatauluja. Näytetään joka päivä.
+        l.today = { tt: null, est: false };
+        l.total = 0;
+        l.weekDays = [0, 1, 2, 3, 4, 5, 6];
+        continue;
+      }
       l.today = ttAt(l, i);
       l.total = l.today.tt ? l.today.tt[0].length + l.today.tt[1].length : 0;
       l.weekDays = [];
@@ -876,8 +898,30 @@
     return l.weekDays.map((d) => WEEKDAYS[d]).join(", ");
   }
 
+  // Lento: vain reitti (Finavian kausilistasta), ei aikatauluja.
+  function flightDetail(l) {
+    const op = state.data.operators[l.op];
+    const [from, to] = l.period;
+    const day = dayIso(state.dayIdx);
+    const outside = day < from || day > to;
+    return `<button class="close" aria-label="Sulje" data-close>×</button>
+      <h3>${esc(l.name)}</h3>
+      <div class="tags">
+        <span class="tag op-tag" style="background:${esc(op.color)}">${esc(op.name)}</span>
+        <span class="tag">${esc(l.group)}</span>
+      </div>
+      <p>Lentoyhtiö${l.airlines.length > 1 ? "t" : ""}: ${l.airlines.map(esc).join(", ")}<br>
+        <span class="note">Linnuntietä ${l.km} km</span></p>
+      ${outside ? `<p class="warn">Valittu päivä on ${esc(l.season)} (${esc(fmtDate(from))}–${esc(fmtDate(to))}) ulkopuolella. Seuraavan kauden reittejä ei ole vielä päivitetty, joten reitti näytetään edellisen kauden mukaan.</p>` : ""}
+      <p class="note">Lennoista on vain reittitieto, ei aikatauluja. Reitti on Finavian reittilistassa: ${esc(l.season)}, ${esc(fmtDate(from))}–${esc(fmtDate(to))}. Tarkista lennot lentoyhtiöltä.</p>
+      <h2>Lentoasemat</h2>
+      ${stopList(l, lineColor(l))}
+      ${op.url ? `<p><a href="${esc(op.url)}" target="_blank" rel="noopener">Lennot ja liput: ${esc(op.name)} ↗</a></p>` : ""}`;
+  }
+
   function lineDetail(l) {
     if (!l) return "";
+    if (l.mode === "air") return flightDetail(l);
     const { data } = state;
     const op = data.operators[l.op];
     const color = lineColor(l);
@@ -950,10 +994,10 @@
     const item = (l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
         <span class="note"> · ${esc(metaLine(l))} · ${dayCount(l)}</span></li>`;
     const ul = (ls) => `<ul class="station-lines">${ls.map(item).join("")}</ul>`;
-    const rail = lines.filter((l) => l.mode === "rail");
-    const bus = lines.filter((l) => l.mode !== "rail");
-    if (!rail.length || !bus.length) return ul(lines);
-    return `<h2>Junat (${rail.length})</h2>${ul(rail)}<h2>Bussit (${bus.length})</h2>${ul(bus)}`;
+    const parts = [["Junat", "rail"], ["Bussit", "bus"], ["Lennot", "air"]]
+      .map(([h, m]) => [h, lines.filter((l) => l.mode === m)]).filter(([, ls]) => ls.length);
+    if (parts.length < 2) return ul(lines);
+    return parts.map(([h, ls]) => `<h2>${h} (${ls.length})</h2>${ul(ls)}`).join("");
   }
 
   function stopList(l, color) {

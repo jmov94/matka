@@ -43,13 +43,19 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 - Kaikki linjat kartalla todellista rataa pitkin (GTFS-shapet), väri liikennöitsijän mukaan
   (VR ja FlixBus omilla vihreillään). Junilla on tumma reunaviiva, joka erottaa ne busseista;
   taajamajunat katkoviivalla
-- Haku paikkakunnan, aseman, linjan tai yhtiön nimellä; useampi hakusana rajaa
-  (esim. "lappeenranta jyväskylä"). Paikkakunnan pääasema/-pysäkki tulee ensimmäisenä.
+- Haku paikkakunnan, aseman, linjan tai yhtiön nimellä. Haku rajaa myös kartan: useampi
+  hakusana näyttää vain linjat, jotka kulkevat kaikkien kautta (esim. "jkl oulu" näyttää
+  myös Helsinki–Rovaniemi-junat). Pysäkin nimessä hakusanan pitää olla kokonainen sana;
+  pääpysäkeillä riittää sanan alku, jotta "oulu" ei osu "Ouluntie"-pysäkkeihin. Paikkakunnan pääasema/-pysäkki tulee ensimmäisenä.
   Lyhenteet: VR:n asemakoodit (esim. "tpe", "jy") ja puhekieliset lyhenteet
   `SEARCH_ALIASES`-taulukosta (app.js), esim. "jkl"
 - Suodatus liikennöitsijän ja liikennetyypin mukaan painikkeilla (kaksoisnapsautus näyttää
   vain valitun); kausilinjat voi näyttää tai piilottaa. Lisäasetuksissa yksittäisten
   yhtiöiden valinta ja bussien luokittelurajat. Mobiilissa suodattimet ovat oletuksena kiinni.
+- Kotimaan lennot omana liikennetyyppinään (oletuksena piilossa): vain reitit ilman
+  aikatauluja, Finavian kausittaisesta reittilistasta (`scripts/flights.json`, päivitetään
+  käsin kauden vaihtuessa). Lentoasema yhdistetään lähellä olevaan lentoasemapysäkkiin,
+  jolloin aseman tiedoissa näkyvät myös kentälle kulkevat bussit.
 - Esc sulkee valitun linjan tai aseman
 - Päivävalitsin: lähtöajat ja vuoromäärät valitulle päivälle noin vuodeksi eteenpäin.
   Linja näkyy, jos se liikennöi valitun kalenteriviikon (ma–su) aikana.
