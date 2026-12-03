@@ -210,7 +210,7 @@
     buildAgencyList();
     if (hasBus) buildLimitControls();
     else $("limits").hidden = true;
-    $("seasonal-label").textContent = `Näytä myös linjat, joilla ei vuoroja ${fmtDate(data.refDate)}`;
+    $("seasonal-label").textContent = `Näytä myös linjat, jotka eivät liikennöi ${weekRange()}`;
     // Mobiilissa suodattimet ovat oletuksena kiinni, jotta linjalista mahtuu näkyviin.
     if (matchMedia("(max-width: 760px)").matches) $("filters").open = false;
 
@@ -330,7 +330,7 @@
   function isVisible(l) {
     if (!state.ops.has(l.op) || !state.groups.has(l.group)) return false;
     if (l.agency && state.hiddenAgencies.has(l.agency)) return false;
-    if (state.onlyRunning && l.total === 0) return false;
+    if (state.onlyRunning && !l.week.length) return false; // ei liikennettä viitepäivän viikolla
     return true;
   }
 
@@ -461,7 +461,9 @@
             <span class="name">${esc(s.n)}</span>
             <span class="count">${(data.linesByStation.get(id) || []).filter(isVisible).length} linjaa</span></li>`)
         .join("");
-      visible = visible.filter((l) => l.search.includes(query));
+      // Jokaisen hakusanan pitää löytyä (esim. "lappeenranta jyväskylä").
+      const words = query.split(/\s+/);
+      visible = visible.filter((l) => words.every((w) => l.search.includes(w)));
     }
 
     $("list-title").textContent = `Linjat (${visible.length})`;
@@ -473,8 +475,8 @@
     const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
     const color = lineColor(l);
     const count = l.total
-      ? `${l.total} vuoroa`
-      : `<span title="Ei liikennettä viitepäivänä">kausi</span>`;
+      ? (l.depDate ? `<span title="Ei vuoroja ${esc(dayLabel(state.data.refDate))}">${l.total} vuoroa ${esc(WEEKDAYS[(isoDate(l.depDate).getDay() + 6) % 7])}</span>` : `${l.total} vuoroa`)
+      : `<span title="Ei liikennettä ${esc(weekRange())}">kausi</span>`;
     return `<li data-line="${esc(l.id)}">
         <span class="swatch ${st.dashArray ? "dashed" : ""} ${l.mode === "rail" ? "rail" : ""}" style="color:${esc(color)}"></span>
         <span class="name">${esc(l.name)}</span>
@@ -549,6 +551,29 @@
     return `${d}.${m}.${y}`;
   }
 
+  // Python weekday(): 0 = maanantai
+  const WEEKDAYS = ["ma", "ti", "ke", "to", "pe", "la", "su"];
+  const isoDate = (iso) => new Date(`${iso}T12:00:00`);
+  const dayLabel = (iso) => {
+    const d = isoDate(iso);
+    return `${WEEKDAYS[(d.getDay() + 6) % 7]} ${d.getDate()}.${d.getMonth() + 1}.`;
+  };
+
+  // Viitepäivästä alkava viikko, esim. "3.–9.12.2026"
+  function weekRange() {
+    const a = isoDate(state.data.refDate);
+    const b = new Date(a);
+    b.setDate(a.getDate() + 6);
+    const start = a.getMonth() === b.getMonth() ? `${a.getDate()}.` : `${a.getDate()}.${a.getMonth() + 1}.`;
+    return `${start}–${b.getDate()}.${b.getMonth() + 1}.${b.getFullYear()}`;
+  }
+
+  // Viikonpäivät viitepäivän järjestyksessä: "ma, to, pe" tai "joka päivä"
+  function weekText(l) {
+    if (l.week.length === 7) return "joka päivä";
+    return [...l.week].sort((a, b) => a - b).map((d) => WEEKDAYS[d]).join(", ");
+  }
+
   function lineDetail(l) {
     if (!l) return "";
     const { data } = state;
@@ -556,15 +581,16 @@
     const color = lineColor(l);
     const first = data.stations[l.stops[0]].n;
     const last = data.stations[l.stops[l.stops.length - 1]].n;
-    const refDate = fmtDate(data.refDate);
+    const depDay = dayLabel(l.depDate || data.refDate);
     const dirs = [
       [`${first} → ${last}`, l.deps.fwd],
       [`${last} → ${first}`, l.deps.back],
     ];
     const deps = l.total
       ? dirs.map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
-      : `<p class="note">Ei vuoroja viitepäivänä ${esc(refDate)}.</p>`;
-    const period = l.period ? `<p class="note">Liikennöi ${l.days} päivänä välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
+      : `<p class="note">Ei vuoroja viikolla ${esc(weekRange())}.</p>`;
+    const week = l.week.length ? `Viikolla ${esc(weekRange())}: ${esc(weekText(l))}. ` : "";
+    const period = l.period ? `<p class="note">${week}Liikennöi ${l.days} päivänä välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
     const extra = l.extra;
     const extraLinks = extra.map((s) => stationLink(s)).join(", ");
     const extraHtml = !extra.length ? ""
@@ -580,7 +606,7 @@
         ${l.types.filter((t) => t !== op.name).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
         <span class="tag">${esc(l.group)}</span>
       </div>
-      <h2>Lähdöt lähtöasemalta ${esc(refDate)}</h2>
+      <h2>Lähdöt lähtöasemalta ${esc(depDay)}</h2>
       ${deps}
       ${period}
       <h2>Pysäkit (tavallisin vuoro, ${l.stops.length})</h2>
@@ -602,7 +628,7 @@
       <p class="note">${shown.length} linjaa${hidden ? `, lisäksi ${hidden} piilotettu suodattimilla` : ""}</p>
       <ul id="station-lines" style="list-style:none;padding:0;margin:6px 0 0">
         ${shown.map((l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
-            <span class="note"> · ${esc(metaLine(l))} · ${l.total ? l.total + " vuoroa" : "kausi"}</span></li>`).join("")}
+            <span class="note"> · ${esc(metaLine(l))} · ${l.week.length ? esc(weekText(l)) : "kausi"}</span></li>`).join("")}
       </ul>`;
   }
 
@@ -645,7 +671,7 @@
       return `<p>${esc(s.name || (op ? op.name : s.id))}: ${esc(s.attribution)}${valid}</p>`;
     });
     $("sources").innerHTML = `<p><strong>Lähteet</strong></p>${items.join("")}
-      <p>Vuoromäärät viitepäivältä ${esc(fmtDate(data.refDate))}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
+      <p>Vuorot viikolta ${esc(weekRange())}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
   }
 
   function fmtYmd(s) {

@@ -43,7 +43,8 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 - Kaikki linjat kartalla todellista rataa pitkin (GTFS-shapet), väri liikennöitsijän mukaan
   (VR ja FlixBus omilla vihreillään). Junilla on tumma reunaviiva, joka erottaa ne busseista;
   taajamajunat katkoviivalla
-- Haku paikkakunnan, aseman tai linjan nimellä
+- Haku paikkakunnan, aseman, linjan tai yhtiön nimellä; useampi hakusana rajaa
+  (esim. "lappeenranta jyväskylä")
 - Suodatus liikennöitsijän ja liikennetyypin mukaan painikkeilla (kaksoisnapsautus näyttää
   vain valitun); kausilinjat voi näyttää tai piilottaa. Lisäasetuksissa yksittäisten
   yhtiöiden valinta ja bussien luokittelurajat. Mobiilissa suodattimet ovat oletuksena kiinni.
@@ -69,8 +70,11 @@ yksittäiset vuorot linjoiksi ja kirjoittaa tuloksen `data/routes.json`-tiedosto
 Vain Pythonin vakiokirjasto tarvitaan.
 
 - `--offline` käyttää aiemmin ladattuja tiedostoja `.cache/`-hakemistosta
-- `--date YYYY-MM-DD` valitsee viitepäivän, jolta vuoromäärät lasketaan
-  (oletus: seuraava keskiviikko)
+- `--date YYYY-MM-DD` valitsee viitepäivän (oletus: rakennuspäivä). Viitepäivästä
+  alkava viikko ratkaisee, mitkä linjat ovat liikenteessä: linja, joka ajaa vaikkapa vain
+  maanantaisin ja torstaisin, näkyy normaalisti, ja sen lähtöajat näytetään viikon
+  ensimmäiseltä liikennöintipäivältä. Viikon aikana liikennöimättömät linjat ovat
+  kausilinjoja (oletuksena piilossa).
 - `--only vr` rakentaa vain valitut syötteet
 
 Datan siivous ja linjojen muodostus:

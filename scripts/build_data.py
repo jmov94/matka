@@ -330,7 +330,6 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             trip["stops"] = merged
 
     svc_days = service_days(zf)
-    active = {sid for sid, days in svc_days.items() if ref_date in days}
     min_days = feed.get("min_days", 14)
 
     by_route_name = feed.get("group_by") == "route_name"
@@ -406,8 +405,11 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
         run_days = set()
         for t in ln["tids"]:
             run_days |= svc_days.get(trips[t]["service"], set())
-        runs_on_ref = any(trips[t]["service"] in active for t in ln["tids"])
-        if not runs_on_ref and len(run_days) < min_days:
+        # Viitepäivän viikko: moni linja ajaa vain tiettyinä viikonpäivinä (esim. ma ja to),
+        # joten viitepäivän lisäksi katsotaan seuraavat kuusi päivää.
+        week_days = sorted(d for d in run_days if ref_date <= d < ref_date + dt.timedelta(days=7))
+        dep_date = ref_date if ref_date in run_days else (week_days[0] if week_days else None)
+        if ref_date not in run_days and len(run_days) < min_days:
             continue  # satunnainen poikkeusvariantti (ratatyöt tms.)
         seq = ln["seq"]
         if ln["shape"] and shapes.get(ln["shape"]):
@@ -442,7 +444,7 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             if trip["name"]:
                 names.add(trip["name"])
             agencies_used[trip["route"]["agency"]] += 1
-            if trip["service"] in active:
+            if dep_date and dep_date in svc_days.get(trip["service"], ()):
                 start = stations[trip["stops"][0][1]]
                 direction = ("fwd" if haversine_km(start, stations[first]) <= haversine_km(start, stations[last])
                              else "back")
@@ -464,9 +466,12 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             "km": round(length_km),
             "density": round(len(seq) / length_km, 3) if length_km else 0,
             "days": len(run_days),
+            "week": [d.weekday() for d in week_days],
             "period": [min(run_days).isoformat(), max(run_days).isoformat()] if run_days else None,
             "codes": sorted(names, key=lambda n: (len(n), n)),
         }
+        if dep_date and dep_date != ref_date:
+            line["depDate"] = dep_date.isoformat()  # lähdöt ovat tältä päivältä, ei viitepäivältä
         main_agency = agencies_used.most_common(1)[0][0]
         if op.get("show_agency"):
             line["agency"] = main_agency
@@ -548,14 +553,13 @@ def split_corridors(tids: list[str], trips: dict, threshold: float = 0.6) -> lis
 
 
 def default_ref_date(feed_info: dict) -> dt.date:
-    """Seuraava keskiviikko (tavallinen arkipäivä) syötteen voimassaoloajalta."""
-    day = dt.date.today() + dt.timedelta(days=1)
-    while day.weekday() != 2:
-        day += dt.timedelta(days=1)
+    """Rakennuspäivä (tai syötteen alkupäivä, jos se on myöhemmin).
+
+    Viitepäivästä alkava viikko ratkaisee, mitkä linjat ovat liikenteessä; vuorot
+    näytetään viitepäivältä tai viikon ensimmäiseltä päivältä, jona linja liikennöi."""
+    day = dt.date.today()
     if feed_info.get("feed_start_date"):
-        start = parse_date(feed_info["feed_start_date"])
-        while day < start:
-            day += dt.timedelta(days=7)
+        day = max(day, parse_date(feed_info["feed_start_date"]))
     return day
 
 
@@ -585,7 +589,8 @@ def main():
     args = ap.parse_args()
 
     config = json.loads((ROOT / "scripts" / "feeds.json").read_text(encoding="utf-8"))
-    ref_date = dt.date.fromisoformat(args.date) if args.date else None
+    # Sama viitepäivä kaikille syötteille, jotta junien ja bussien vuorot ovat samalta viikolta.
+    ref_date = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
 
     result = {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
               "classification": {k: v for k, v in config.get("classification", {}).items()
