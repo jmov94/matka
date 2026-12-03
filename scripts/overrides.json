@@ -1,6 +1,10 @@
 {
-  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi.",
+  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi. main_stops: pysäkit (id), jotka merkitään paikkakunnan pääpysäkiksi, kun nimisääntö ei tunnista keskustan pysäkkiä; avaimena id, arvona selite.",
   "stop_names": {
     "Turun linja-autoasema, Turku": "Turun linja-autoasema"
+  },
+  "main_stops": {
+    "matka:FSR:Quay:4241": "Kittilä: Hotelli Kittilä, keskusta",
+    "matka:FSR:Quay:79929": "Uurainen: Uuraisten Shell, keskusta"
   }
 }

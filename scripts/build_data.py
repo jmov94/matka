@@ -188,10 +188,40 @@ def main_places() -> set[str]:
     return {p.casefold() for key in ("kunnat", "muut_taajamat") for p in data.get(key, [])}
 
 
-def is_main_stop(name: str, places: set[str]) -> bool:
-    """Onko pysäkki muotoa "Kunta", "Kunta las", "Kunta, linja-autoasema" tai vastaava."""
-    core = MAIN_STOP_SUFFIX.sub("", name.strip()).strip(" ,")
-    return core.casefold() in places
+# Sanat, jotka tekevät "Kunnan ..."-alkuisesta pysäkistä pääpysäkin. Asemasanat ovat varmoja;
+# keskustasanoille tarkistetaan lisäksi etäisyys paikkakunnan muihin pysäkkeihin.
+STATION_TOKENS = {"las", "l-as", "linja-autoasema", "matkakeskus", "mh", "matkahuolto", "matkahuolto-asiamies"}
+CENTRE_TOKENS = {"keskusta", "kk", "kirkonkylä", "kuntakeskus", "tori"}
+
+
+def is_main_stop(name: str, places: set[str]) -> tuple[str | None, bool]:
+    """Tunnistaa pääpysäkin nimestä. Palauttaa (paikkakunta, varma) tai (None, False).
+
+    - "Kunta", "Kunta las", "Kunta, linja-autoasema" (paikkakunta sellaisenaan)
+    - "Kunnan linja-autoasema", "Muonion Matkahuolto", "Närpiön MH/linja-autoasema" (varma)
+    - "Rääkkylä keskusta", "Toholampi Tori", "Asikkala kk." (keskustasana)
+    """
+    name = name.strip()
+    core = MAIN_STOP_SUFFIX.sub("", name).strip(" ,").casefold()
+    if core in places:
+        return core, MAIN_STOP_SUFFIX.search(name) is not None
+    head = name.split(",")[0].casefold()
+    tokens = [t.strip(".") for t in re.split(r"[\s()/]+", head) if t.strip(".")]
+    if len(tokens) < 2:
+        return None, False
+    rest = set(tokens[1:])
+    if rest & {"th", "tienhaara", "liittymä", "ramppi", "vanha"}:
+        return None, False  # tienhaara tai vanha asema, ei keskustan pysäkki
+    station, centre = bool(rest & STATION_TOKENS), bool(rest & CENTRE_TOKENS)
+    if not (station or centre):
+        return None, False
+    first = tokens[0]
+    # Taivutusmuodot: Hyvinkää → Hyvinkään, Kangasniemi → Kangasniemen, Kristiinankaupunki → -kaupungin
+    match = [p for p in places if " " not in p and len(first) <= len(p) + 2
+             and first.startswith(p[:max(4, len(p) - 2)])]
+    if not match:
+        return None, False
+    return max(match, key=len), station
 
 
 def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
@@ -228,12 +258,12 @@ def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
     for sid in used:
         st = stations[sid]
         town = towns.get(sid)
-        if is_main_stop(st["n"], places):
+        core, explicit = is_main_stop(st["n"], places)
+        if core:
             # Kunnan niminen kylä tai pysäkki muualla (esim. "Lapinjärvi" Kaavilla) ei ole
             # pääpysäkki: hylätään, jos paikkakunnan nimellä tunnetut päätepysäkit ovat kaikki yli 40 km päässä.
-            core = MAIN_STOP_SUFFIX.sub("", st["n"].strip()).strip(" ,").casefold()
+            # Asemasanalliset nimet ("X linja-autoasema") ovat aina asemia.
             known = by_town.get(core)
-            explicit = MAIN_STOP_SUFFIX.search(st["n"].strip()) is not None  # "X linja-autoasema" on aina asema
             if explicit or not known or min(haversine_km(st, k) for k in known) <= 40:
                 st["main"] = True
         if town is None:
@@ -431,7 +461,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         # Junat: asema on pääasema, jos sen nimi on paikkakunta (Tampere, Seinäjoki ...).
         places = main_places()
         for sid in {s for t in trips.values() for _, s, _ in t["stops"]}:
-            if is_main_stop(stations[sid]["n"], places):
+            if is_main_stop(stations[sid]["n"], places)[0]:
                 stations[sid]["main"] = True
 
     # Ryhmittely linjoiksi. Junat: liikennöitsijä, ryhmä ja päätepysäkit.
@@ -810,6 +840,11 @@ def apply_overrides(result: dict) -> None:
                 break
     for key in names.keys() - used:
         print(f"overrides.json: pysäkkiä '{key}' ei löytynyt", file=sys.stderr)
+    for sid in overrides.get("main_stops", {}):
+        if sid in result["stations"]:
+            result["stations"][sid]["main"] = True
+        else:
+            print(f"overrides.json: pääpysäkkiä '{sid}' ei löytynyt", file=sys.stderr)
 
 
 def main():
