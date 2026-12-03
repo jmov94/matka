@@ -258,7 +258,11 @@ def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
             parts = trip["route"]["parts"]
             votes[trip["stops"][0][1]][parts[0]] += 1
             votes[trip["stops"][-1][1]][parts[-1]] += 1
-    towns = {sid: c.most_common(1)[0][0] for sid, c in votes.items()}
+    # Ulkomaiset päätepaikkakunnat (Tromsø, Karasjok) eivät ole Suomen puoleisten pysäkkien paikkakuntia:
+    # datassa rajan yli kulkevat linjat päättyvät Suomen viimeiselle pysäkille.
+    foreign = {p.casefold() for p in json.loads((ROOT / "scripts" / "places.json").read_text(encoding="utf-8")).get("ulkomaat", [])}
+    towns = {sid: town for sid, c in votes.items()
+             if (town := next((t for t, _ in c.most_common() if t.casefold() not in foreign), None))}
     anchors = [(stations[sid], town) for sid, town in towns.items()]
     places = main_places()
     # Paikkakuntien likimääräiset sijainnit reittien päätepysäkeistä (reittinimen mukaan).
@@ -485,6 +489,9 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
 
     # Ryhmittely linjoiksi. Junat: liikennöitsijä, ryhmä ja päätepysäkit.
     # Bussit: liikennöitsijän reitin nimi (esim. "Helsinki - Jyväskylä - Oulu").
+    foreign = {p.casefold() for p in json.loads((ROOT / "scripts" / "places.json").read_text(encoding="utf-8")).get("ulkomaat", [])}
+    ext_path = ROOT / "scripts" / "abroad.json"
+    extended = {e["place"].casefold() for e in json.loads(ext_path.read_text(encoding="utf-8"))["extensions"]} if ext_path.exists() else set()
     groups = defaultdict(list)
     for tid, trip in trips.items():
         if len(trip["stops"]) < 2:
@@ -528,7 +535,10 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             rep_trip = next(trips[t] for t in sub if tuple(s for _, s, _ in trips[t]["stops"]) == best_seq)
             op = rep_trip["route"]["op"]
             path_km = sum(haversine_km(stations[a], stations[b]) for a, b in zip(best_seq, best_seq[1:]))
-            if path_km < op.get("min_km", 0):
+            # Rajan yli kulkevat linjat (esim. Kemi–Tornio–Haaparanta) mukaan lyhyempinäkin. Alle 10 km:n
+            # osuus (Kilpisjärvi–Tromsø: datassa vain Suomen puoleiset pysäkit) jätetään pois.
+            abroad = {p.casefold() for t in sub[:1] for p in trips[t]["route"]["parts"]} & foreign
+            if path_km < op.get("min_km", 0) and not (abroad and (path_km >= 10 or abroad & extended)):
                 continue
             shape_counts = Counter(trips[t]["shape"] for t in sub
                                    if tuple(s for _, s, _ in trips[t]["stops"]) == best_seq
@@ -652,6 +662,11 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if op.get("show_agency"):
             line["agency"] = main_agency
         line["_agency"] = main_agency  # luokituspoikkeuksia varten, poistetaan ennen tallennusta
+        # Ulkomainen pääte, jonka pysäkit puuttuvat datasta (esim. Tromsø): selain kertoo sen.
+        abroad = [p for p in re.split(r"\s+–\s+", line["name"]) if p.casefold() in foreign
+                  and not any(f in stations[x]["n"].casefold() for f in foreign if len(f) >= 6 for x in seq)]
+        if abroad:
+            line["abroad"] = abroad
         out_lines.append(line)
 
     if segments:
@@ -913,6 +928,46 @@ def apply_overrides(result: dict) -> None:
         st["place"] = kunta_of.get(place.casefold(), place)
 
 
+def add_abroad(result: dict) -> None:
+    """Jatkaa rajan yli kulkevat linjat ulkomaan pysäkeille (scripts/abroad.json)."""
+    path = ROOT / "scripts" / "abroad.json"
+    if not path.exists():
+        return
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    stations = result["stations"]
+    path_km = lambda pts: sum(haversine_km({"lat": a[0], "lon": a[1]}, {"lat": b[0], "lon": b[1]}) for a, b in zip(pts, pts[1:]))
+    used = False
+    for ext in cfg["extensions"]:
+        origin = {"lat": ext["from"][0], "lon": ext["from"][1]}
+        pts = [list(p) for p in ext.get("approx", [])] + [list(p) for p in ext["shape"]]
+        for line in result["lines"]:
+            if ext["place"] not in line.get("abroad", []):
+                continue
+            first, last = stations[line["stops"][0]], stations[line["stops"][-1]]
+            at_end = haversine_km(last, origin) <= haversine_km(first, origin)
+            if min(haversine_km(last, origin), haversine_km(first, origin)) > 15:
+                continue
+            line["tt_ends"] = [line["stops"][0], line["stops"][-1]]  # lähtöajat Suomen puoleisilta päätteiltä
+            ids = [s["id"] for s in ext["stops"]]
+            if at_end:
+                line["stops"] = line["stops"] + ids
+                line["shape"] = line["shape"] + pts
+            else:
+                line["stops"] = ids[::-1] + line["stops"]
+                line["shape"] = pts[::-1] + line["shape"]
+            line["km"] = round(line["km"] + path_km(pts))
+            line["density"] = round(len(line["stops"]) / line["km"], 3)
+            line["abroad"] = [p for p in line["abroad"] if p != ext["place"]]
+            if not line["abroad"]:
+                del line["abroad"]
+            line.setdefault("abroad_ext", []).append(ext["country"])
+            used = True
+            for st in ext["stops"]:
+                stations[st["id"]] = {k: v for k, v in st.items() if k != "id"}
+    if used:
+        result["sources"].append({"id": "abroad", "name": "Ulkomaan osuudet", "attribution": cfg["attribution"]})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true", help="käytä vain .cache/-hakemiston tiedostoja")
@@ -959,6 +1014,7 @@ def main():
             line["fixed_group"] = agency_groups[agency]
     merge_hubs(result)
     apply_overrides(result)
+    add_abroad(result)
     add_flights(result)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

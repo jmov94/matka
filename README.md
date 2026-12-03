@@ -183,11 +183,20 @@ vuorotyypin, ja `type_categories` GTFS-reittityypin perusteella (lähijunat).
 Lähiliikennealue lisätään `scripts/local_feeds.json`-tiedostoon Digitransitin syötteen
 tunnuksella.
 
+### Rajan yli kulkevat linjat
+
+Suomen aikataulukoonnissa on vain Suomen puoleiset pysäkit. Linjat, joiden reittinimessä on
+ulkomainen paikkakunta (`ulkomaat` tiedostossa `scripts/places.json`), otetaan mukaan
+lyhyempinäkin. `scripts/abroad.json` jatkaa niitä ulkomaan pysäkeille (nyt Tromsø ja
+Karasjok); pysäkit ja reittiviivat ovat Norjan avoimesta joukkoliikennedatasta (Entur),
+ja lähtöajat näytetään Suomen puoleisilta pysäkeiltä. Skibotn–Kilpisjärvi on likimääräinen.
+
 ## Lähteet ja lisenssit
 
 - Junadata: [Fintraffic / Digitraffic](https://www.digitraffic.fi/rautatieliikenne/),
   CC BY 4.0
 - Bussidata: Fintraffic (valtakunnallinen koonti) / [Digitransit](https://digitransit.fi/),
   CC BY 4.0
+- Norjan osuudet (Tromsø, Karasjok): [Entur](https://developer.entur.org/), NLOD
 - Taustakartta: © OpenStreetMapin tekijät
 - [Leaflet](https://leafletjs.com/) 1.9.4 (BSD-2-Clause), mukana hakemistossa `vendor/leaflet/`

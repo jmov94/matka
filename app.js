@@ -70,13 +70,14 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Puhekieliset paikkakuntalyhenteet (normalisoitu muoto → paikkakunta normalisoituna).
   const SEARCH_ALIASES = {
+    tromssa: "tromso", kaarasjoki: "karasjok", haparanda: "haaparanta",
     hki: "helsinki", tre: "tampere", tku: "turku", jkl: "jyvaskyla", lpr: "lappeenranta",
     jns: "joensuu", mkl: "mikkeli", sjk: "seinajoki", kpo: "kuopio", hml: "hameenlinna",
     kok: "kokkola", kaj: "kajaani", pri: "pori",
     // Rovaniemi: VR:n koodi "roi" tulee asemakoodeista; lisäksi lentoaseman IATA-koodi ja puhekieli.
     rvn: "rovaniemi", rollo: "rovaniemi",
   };
-  const norm = (s) => s.toLocaleLowerCase("fi").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const norm = (s) => s.toLocaleLowerCase("fi").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ø/g, "o").replace(/æ/g, "ae");
 
   // ---------------------------------------------------------------- data
 
@@ -1129,8 +1130,10 @@
     const { data } = state;
     const op = data.operators[l.op];
     const color = lineColor(l);
-    const first = data.stations[l.stops[0]].n;
-    const last = data.stations[l.stops[l.stops.length - 1]].n;
+    // Rajan yli jatketuilla linjoilla lähtöajat ovat Suomen puoleisilta päätepysäkeiltä.
+    const [e0, e1] = l.tt_ends || [l.stops[0], l.stops[l.stops.length - 1]];
+    const first = data.stations[e0].n;
+    const last = data.stations[e1].n;
     const i = state.dayIdx;
     const { tt, est } = l.today;
     const deps = tt && l.counts
@@ -1158,6 +1161,11 @@
     const extra = l.extra;
     // Tekstinä rivittyvät linkit (painikkeet rivittyisivät lohkoina ja pilkut jäisivät irralleen)
     const extraLinks = extra.map((s) => `<a class="linklike" href="#station=${encodeURIComponent(s)}" data-station="${esc(s)}">${esc(data.stations[s]?.n || s)}</a>`).join(", ");
+    const abroadHtml = l.abroad
+      ? `<p class="note">Linja jatkuu rajan yli (${esc(l.abroad.join(", "))}). Aikataulutiedoissa on vain Suomen puoleiset pysäkit; tarkista ulkomaan osuus liikennöitsijältä.</p>`
+      : l.abroad_ext
+      ? `<p class="note">Linja jatkuu: ${esc(l.abroad_ext.join(", "))}. Ulkomaan pysäkit ja reitti ovat ${esc(l.abroad_ext.join(", "))}n liikennetiedoista (Entur), eivät liikennöitsijän aikataulusta; lähtöajat ovat Suomen puoleisilta pysäkeiltä. Tarkista ulkomaan osuus liikennöitsijältä.</p>`
+      : "";
     const extraHtml = !extra.length ? ""
       : extra.length <= 10 ? `<p class="note">Osa vuoroista pysähtyy myös: ${extraLinks}</p>`
       : `<details><summary class="note">Osa vuoroista pysähtyy myös ${extra.length} muulla pysäkillä</summary>
@@ -1178,6 +1186,7 @@
       ${period}
       <h2>Pysäkit (tavallisin vuoro, ${l.stops.length})</h2>
       ${stopList(l, color)}
+      ${abroadHtml}
       ${extraHtml}
       ${l.codes.length ? `<h2>${l.mode === "rail" ? "Junat" : "Linjatunnukset"}</h2><p class="trains">${l.codes.map(esc).join(", ")}</p>` : ""}
       ${op.url ? `<p><a href="${esc(op.url)}" target="_blank" rel="noopener">Aikataulut ja liput: ${esc(op.name)} ↗</a></p>` : ""}`;

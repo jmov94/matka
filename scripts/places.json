@@ -364,5 +364,30 @@
     "Lammi linja-autoasema": "Hämeenlinna",
     "Haaparanta": "Haaparanta",
     "Karasjok": "Karasjok"
-  }
+  },
+  "ulkomaat": [
+    "Haaparanta",
+    "Haparanda",
+    "Tromsø",
+    "Tromssa",
+    "Karasjok",
+    "Kaarasjoki",
+    "Kirkenes",
+    "Kirkkoniemi",
+    "Luleå",
+    "Narvik",
+    "Alta",
+    "Skibotn",
+    "Övertorneå",
+    "Pajala",
+    "Kiruna",
+    "Nordkapp",
+    "Tana",
+    "Neiden",
+    "Murmansk",
+    "Viipuri",
+    "Pietari",
+    "Tallinna"
+  ],
+  "_ulkomaat": "Ulkomaiset paikkakunnat reittinimissä: rajan yli kulkevat linjat otetaan mukaan lyhyempinäkin, eikä niitä käytetä Suomen puoleisten pysäkkien paikkakuntana."
 }
