@@ -15,22 +15,33 @@
       <p class="subtitle">Suomen julkisen kaukoliikenteen reitit</p>
     </header>
 
-    <input id="search" type="search" placeholder="Hae paikkakuntaa, asemaa tai linjaa…" autocomplete="off" aria-label="Haku">
+    <div id="search-bar">
+      <input id="search" type="search" placeholder="Hae paikkakuntaa, asemaa tai linjaa…" autocomplete="off" aria-label="Haku">
+    </div>
 
     <details id="filters" open>
-      <summary>Suodattimet</summary>
-      <fieldset>
-        <legend>Liikennöitsijä</legend>
-        <div id="operator-filters"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Liikennetyyppi</legend>
-        <div id="group-filters"></div>
-      </fieldset>
-      <label class="check"><input type="checkbox" id="only-running" checked> Vain viitepäivänä liikennöivät</label>
-      <details id="limits">
-        <summary>Bussien luokittelurajat</summary>
-        <div id="limit-controls"></div>
+      <summary><span>Suodattimet</span> <span id="filter-summary" class="note"></span></summary>
+      <div class="chips" id="operator-filters" role="group" aria-label="Liikennöitsijä"></div>
+      <div class="chips" id="group-filters" role="group" aria-label="Liikennetyyppi"></div>
+      <div class="filter-foot">
+        <label class="check"><input type="checkbox" id="show-seasonal"> <span id="seasonal-label">Näytä myös kausilinjat</span></label>
+        <button type="button" id="filter-reset" class="linklike" hidden>Palauta</button>
+      </div>
+      <details id="more">
+        <summary>Lisäasetukset</summary>
+        <div id="agency-section">
+          <h4>Yhtiöt</h4>
+          <div class="agency-tools">
+            <input type="search" id="agency-search" placeholder="Hae yhtiötä…" aria-label="Hae yhtiötä" autocomplete="off">
+            <button type="button" class="small" data-agency-all="1">Kaikki</button>
+            <button type="button" class="small" data-agency-all="0">Ei mitään</button>
+          </div>
+          <ul id="agency-list"></ul>
+        </div>
+        <div id="limits">
+          <h4>Bussien luokittelurajat</h4>
+          <div id="limit-controls"></div>
+        </div>
       </details>
     </details>
 

@@ -9,7 +9,7 @@ Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
   liikennöitsijöinään
 - **Muut bussiyhtiöt**: kaikki muut valtakunnallisen koonnin kuntien väliset
   bussilinjat, joiden pituus on yli 30 km (noin 90 yhtiötä). Yksittäisiä yhtiöitä voi
-  valita ja piilottaa suodattimen "Yhtiöt"-listasta.
+  valita ja piilottaa suodattimen lisäasetusten "Yhtiöt"-listasta.
 
 Paikallisliikenne (kaupunkien sisäiset linjat) lisätään myöhemmin.
 
@@ -40,10 +40,14 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 
 ## Ominaisuudet
 
-- Kaikki linjat kartalla todellista rataa pitkin (GTFS-shapet), väri liikennöitsijän mukaan,
+- Kaikki linjat kartalla todellista rataa pitkin (GTFS-shapet), väri liikennöitsijän mukaan
+  (VR ja FlixBus omilla vihreillään). Junilla on tumma reunaviiva, joka erottaa ne busseista;
   taajamajunat katkoviivalla
 - Haku paikkakunnan, aseman tai linjan nimellä
-- Suodatus liikennöitsijän ja liikennetyypin mukaan; kausilinjat voi näyttää tai piilottaa
+- Suodatus liikennöitsijän ja liikennetyypin mukaan painikkeilla (kaksoisnapsautus näyttää
+  vain valitun); kausilinjat voi näyttää tai piilottaa. Lisäasetuksissa yksittäisten
+  yhtiöiden valinta ja bussien luokittelurajat. Mobiilissa suodattimet ovat oletuksena kiinni.
+- Esc sulkee valitun linjan tai aseman
 - Linjanäkymä: pysähdykset, lähtöajat molempiin suuntiin viitepäivänä, junanumerot,
   liikennöintijakso
 - Asemanäkymä: kaikki asemalla pysähtyvät linjat

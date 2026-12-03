@@ -16,6 +16,7 @@
   const CLASS_KEY = "matka.luokittelu";
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
+  const CASING = "#1d2329";
 
   const state = {
     data: null,
@@ -34,9 +35,14 @@
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
 
+  // Junien tumma reunaviiva erottaa ne samanvärisistä busseista. Oma paneeli pitää sen linjojen alla.
+  map.createPane("casing").style.zIndex = 390;
+  const casingRenderer = L.canvas({ pane: "casing" });
+  const casingLayer = L.layerGroup().addTo(map);
   const lineLayer = L.layerGroup().addTo(map);
   const stationLayer = L.layerGroup().addTo(map);
   const polylines = new Map(); // line id -> L.Polyline
+  const casings = new Map(); // junalinjan id -> reunaviiva
   const markers = new Map(); // station id -> L.CircleMarker
 
   const $ = (id) => document.getElementById(id);
@@ -84,6 +90,7 @@
     for (const op of Object.keys(data.operators)) state.ops.add(op);
     for (const g of GROUP_ORDER) if (!HIDDEN_BY_DEFAULT.has(g)) state.groups.add(g);
     for (const l of data.lines) if (!GROUP_ORDER.includes(l.group)) state.groups.add(l.group);
+    state.defaultGroups = new Set(state.groups);
 
     buildFilters();
     drawLines();
@@ -134,8 +141,8 @@
       <label class="limit" title="${esc(f.help)}">
         <span>${esc(f.label)} <output data-out="${f.key}"></output> ${esc(f.unit)}</span>
         <input type="range" data-limit="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">
-      </label>`).join("") + `<p class="note">Rajat tallentuvat tähän selaimeen.</p>
-      <button type="button" id="limit-reset" class="small">Palauta oletukset</button>`;
+      </label>`).join("") + `<p class="note">Rajat tallentuvat tähän selaimeen.
+      <button type="button" id="limit-reset" class="linklike">Palauta oletukset</button></p>`;
     syncLimitControls();
     el.addEventListener("input", (e) => {
       const key = e.target.dataset.limit;
@@ -170,38 +177,24 @@
   function updateGroupCounts() {
     for (const el of document.querySelectorAll("[data-group-count]")) {
       const g = el.dataset.groupCount;
-      el.textContent = `(${state.data.lines.filter((l) => l.group === g).length})`;
+      el.textContent = state.data.lines.filter((l) => l.group === g).length;
     }
   }
 
   // ------------------------------------------------------------- filters
 
+  function chip(attr, value, label, count, swatch, pressed, title) {
+    return `<button type="button" class="chip" ${attr}="${esc(value)}" aria-pressed="${pressed}"
+      title="${esc(title)}">${swatch}<span>${esc(label)}</span><span class="n" ${attr}-count="${esc(value)}">${count}</span></button>`;
+  }
+
   function buildFilters() {
     const { data } = state;
+    const soloHint = "Kaksoisnapsautus: näytä vain tämä";
     $("operator-filters").innerHTML = Object.values(data.operators)
-      .map((op) => {
-        const lines = data.lines.filter((l) => l.op === op.id);
-        return `<label class="check"><input type="checkbox" data-op="${esc(op.id)}" checked>
-          <span class="swatch" style="color:${esc(op.color)}"></span>${esc(op.name)}
-          <span class="note">(${lines.length})</span></label>${agencyFilter(op, lines)}`;
-      })
+      .map((op) => chip("data-op", op.id, op.name, data.lines.filter((l) => l.op === op.id).length,
+        `<span class="dot${op.id in railOps() ? " rail" : ""}" style="background:${esc(op.color)}"></span>`, true, soloHint))
       .join("");
-    $("operator-filters").addEventListener("input", (e) => {
-      const box = e.target.closest(".agencies");
-      if (!box || !e.target.matches("[data-agency-search]")) return;
-      const q = norm(e.target.value.trim());
-      for (const li of box.querySelectorAll("li")) li.hidden = !norm(li.dataset.name).includes(q);
-    });
-    $("operator-filters").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-agency-all]");
-      if (!btn) return;
-      const show = btn.dataset.agencyAll === "1";
-      for (const cb of btn.closest(".agencies").querySelectorAll("li:not([hidden]) [data-agency]")) {
-        cb.checked = show;
-        show ? state.hiddenAgencies.delete(cb.dataset.agency) : state.hiddenAgencies.add(cb.dataset.agency);
-      }
-      refresh();
-    });
     const present = new Set(data.lines.map((l) => l.baseGroup));
     const hasBus = data.lines.some((l) => l.mode === "bus");
     const groups = [...GROUP_ORDER.filter((g) => present.has(g) || (hasBus && g.includes("bus"))),
@@ -209,22 +202,70 @@
     $("group-filters").innerHTML = groups
       .map((g) => {
         const st = GROUP_STYLE[g] || DEFAULT_STYLE;
-        return `<label class="check"><input type="checkbox" data-group="${esc(g)}" ${state.groups.has(g) ? "checked" : ""}>
-          <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:#555;height:${Math.max(2, st.weight)}px"></span>${esc(g)}
-          <span class="note" data-group-count="${esc(g)}"></span></label>`;
+        const sw = `<span class="swatch ${st.dashArray ? "dashed" : ""}" style="height:${Math.max(2, st.weight)}px"></span>`;
+        return chip("data-group", g, g, "", sw, state.groups.has(g), soloHint);
       })
       .join("");
     updateGroupCounts();
+    buildAgencyList();
     if (hasBus) buildLimitControls();
     else $("limits").hidden = true;
+    $("seasonal-label").textContent = `Näytä myös linjat, joilla ei vuoroja ${fmtDate(data.refDate)}`;
+    // Mobiilissa suodattimet ovat oletuksena kiinni, jotta linjalista mahtuu näkyviin.
+    if (matchMedia("(max-width: 760px)").matches) $("filters").open = false;
 
+    const toggle = (set, v, on) => (on ? set.add(v) : set.delete(v));
+    $("filters").addEventListener("click", (e) => {
+      const b = e.target.closest(".chip");
+      if (b) {
+        // Yksi napsautus vaihtaa, kaksoisnapsautus näyttää vain tämän (tai taas kaikki).
+        const [set, key, all] = b.dataset.op
+          ? [state.ops, b.dataset.op, Object.keys(data.operators)]
+          : [state.groups, b.dataset.group, groups];
+        if (e.detail === 2) {
+          toggle(set, key, !set.has(key)); // perutaan kaksoisnapsautuksen ensimmäinen napsautus
+          const solo = set.size === 1 && set.has(key);
+          set.clear();
+          for (const v of solo ? all : [key]) set.add(v);
+        } else {
+          toggle(set, key, !set.has(key));
+        }
+        syncChips();
+        refresh();
+        return;
+      }
+      const all = e.target.closest("[data-agency-all]");
+      if (all) {
+        const show = all.dataset.agencyAll === "1";
+        for (const cb of document.querySelectorAll("#agency-list li:not([hidden]) [data-agency]")) {
+          cb.checked = show;
+          toggle(state.hiddenAgencies, cb.dataset.agency, !show);
+        }
+        refresh();
+      }
+      if (e.target.id === "filter-reset") {
+        resetFilters();
+      }
+    });
     $("filters").addEventListener("change", (e) => {
       const t = e.target;
-      if (t.dataset.op) t.checked ? state.ops.add(t.dataset.op) : state.ops.delete(t.dataset.op);
-      if (t.dataset.agency) t.checked ? state.hiddenAgencies.delete(t.dataset.agency) : state.hiddenAgencies.add(t.dataset.agency);
-      if (t.dataset.group) t.checked ? state.groups.add(t.dataset.group) : state.groups.delete(t.dataset.group);
-      if (t.id === "only-running") state.onlyRunning = t.checked;
+      if (t.dataset.agency) toggle(state.hiddenAgencies, t.dataset.agency, !t.checked);
+      if (t.id === "show-seasonal") state.onlyRunning = !t.checked;
       refresh();
+    });
+    $("agency-search").addEventListener("input", (e) => {
+      const q = norm(e.target.value.trim());
+      let head = null, any = false;
+      for (const li of $("agency-list").children) {
+        if (li.classList.contains("head")) {
+          if (head) head.hidden = !any;
+          head = li; any = false;
+          continue;
+        }
+        li.hidden = !norm(li.dataset.name).includes(q);
+        any ||= !li.hidden;
+      }
+      if (head) head.hidden = !any;
     });
     $("search").addEventListener("input", (e) => {
       state.query = norm(e.target.value.trim());
@@ -232,19 +273,58 @@
     });
   }
 
-  // Liikennöitsijän alla oleva yhtiölista, jos linjoilla on useita alkuperäisiä yhtiöitä.
-  function agencyFilter(op, lines) {
-    const counts = new Map();
-    for (const l of lines) if (l.agency) counts.set(l.agency, (counts.get(l.agency) || 0) + 1);
-    if (counts.size < 2) return "";
-    const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fi"));
-    return `<details class="agencies"><summary class="note">Yhtiöt (${counts.size})</summary>
-      ${counts.size > 8 ? `<input type="search" data-agency-search placeholder="Hae yhtiötä…" aria-label="Hae yhtiötä">` : ""}
-      <div class="agency-buttons"><button type="button" class="small" data-agency-all="1">Kaikki</button>
-        <button type="button" class="small" data-agency-all="0">Ei mitään</button></div>
-      <ul>${items.map(([name, n]) => `<li data-name="${esc(name)}"><label class="check">
-        <input type="checkbox" data-agency="${esc(name)}" checked>${esc(name)} <span class="note">(${n})</span></label></li>`).join("")}</ul>
-    </details>`;
+  function railOps() {
+    const r = {};
+    for (const l of state.data.lines) if (l.mode === "rail") r[l.op] = true;
+    return r;
+  }
+
+  // Yhtiölista lisäasetuksissa: liikennöitsijät, joiden linjoilla on useita alkuperäisiä yhtiöitä.
+  function buildAgencyList() {
+    const { data } = state;
+    let html = "";
+    for (const op of Object.values(data.operators)) {
+      const counts = new Map();
+      for (const l of data.lines) if (l.op === op.id && l.agency) counts.set(l.agency, (counts.get(l.agency) || 0) + 1);
+      if (counts.size < 2) continue;
+      const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fi"));
+      html += `<li class="head"><span class="dot" style="background:${esc(op.color)}"></span>${esc(op.name)}</li>`
+        + items.map(([name, n]) => `<li data-name="${esc(name)}"><label class="check">
+          <input type="checkbox" data-agency="${esc(name)}" checked><span>${esc(name)}</span><span class="note">${n}</span></label></li>`).join("");
+    }
+    $("agency-list").innerHTML = html;
+    $("agency-section").hidden = !html;
+  }
+
+  function filtersChanged() {
+    const dg = state.defaultGroups;
+    return state.ops.size !== Object.keys(state.data.operators).length
+      || state.groups.size !== dg.size || [...dg].some((g) => !state.groups.has(g))
+      || state.hiddenAgencies.size > 0 || !state.onlyRunning;
+  }
+
+  function resetFilters() {
+    state.ops = new Set(Object.keys(state.data.operators));
+    state.groups = new Set(state.defaultGroups);
+    state.hiddenAgencies.clear();
+    state.onlyRunning = true;
+    $("show-seasonal").checked = false;
+    for (const cb of document.querySelectorAll("[data-agency]")) cb.checked = true;
+    syncChips();
+    refresh();
+  }
+
+  function syncChips() {
+    for (const b of document.querySelectorAll(".chip[data-op]")) b.setAttribute("aria-pressed", state.ops.has(b.dataset.op));
+    for (const b of document.querySelectorAll(".chip[data-group]")) b.setAttribute("aria-pressed", state.groups.has(b.dataset.group));
+  }
+
+  function updateFilterSummary(visible) {
+    const changed = filtersChanged();
+    $("filter-reset").hidden = !changed;
+    const n = state.hiddenAgencies.size;
+    $("filter-summary").textContent = `${visible.length}/${state.data.lines.length} linjaa`
+      + (n ? ` · ${n} ${n === 1 ? "yhtiö" : "yhtiötä"} piilotettu` : "");
   }
 
   function isVisible(l) {
@@ -279,6 +359,9 @@
       pl.on("mouseover", () => highlightListItem(l.id, true));
       pl.on("mouseout", () => highlightListItem(l.id, false));
       polylines.set(l.id, pl);
+      if (l.mode === "rail") {
+        casings.set(l.id, L.polyline(l.shape, { color: CASING, weight: st.weight + 3, opacity: 0.85, interactive: false, renderer: casingRenderer }));
+      }
     }
   }
 
@@ -313,6 +396,8 @@
       const show = visibleIds.has(id) || id === selLine;
       if (show && !lineLayer.hasLayer(pl)) lineLayer.addLayer(pl);
       if (!show && lineLayer.hasLayer(pl)) lineLayer.removeLayer(pl);
+      const cs = casings.get(id);
+      if (cs && show !== casingLayer.hasLayer(cs)) show ? casingLayer.addLayer(cs) : casingLayer.removeLayer(cs);
       if (!show) continue;
       const l = data.lineById.get(id);
       const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
@@ -321,6 +406,7 @@
         opacity: focus ? 0.9 : 0.15,
         weight: id === selLine ? st.weight + 3 : st.weight,
       });
+      if (cs) cs.setStyle({ opacity: focus ? 0.85 : 0.12, weight: (id === selLine ? st.weight + 3 : st.weight) + 3 });
       if (id === selLine) pl.bringToFront();
     }
 
@@ -355,6 +441,7 @@
 
     renderList(visible);
     renderDetail();
+    updateFilterSummary(visible);
   }
 
   // ---------------------------------------------------------------- list
@@ -389,7 +476,7 @@
       ? `${l.total} vuoroa`
       : `<span title="Ei liikennettä viitepäivänä">kausi</span>`;
     return `<li data-line="${esc(l.id)}">
-        <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:${esc(color)}"></span>
+        <span class="swatch ${st.dashArray ? "dashed" : ""} ${l.mode === "rail" ? "rail" : ""}" style="color:${esc(color)}"></span>
         <span class="name">${esc(l.name)}</span>
         <span class="count">${count}</span>
         <span class="meta">${esc(metaLine(l))} · ${l.stops.length} pysähdystä</span>
@@ -540,6 +627,12 @@
     if (t.hasAttribute("data-close")) select(null);
     else if (t.dataset.line) select({ type: "line", id: t.dataset.line }, true);
     else if (t.dataset.station) select({ type: "station", id: t.dataset.station }, true);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !state.selected) return;
+    if (e.target.matches?.("input[type=search]") && e.target.value) return; // Esc tyhjentää ensin haun
+    select(null);
   });
 
   // ------------------------------------------------------------- sources
