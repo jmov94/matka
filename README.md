@@ -44,7 +44,9 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
   (VR ja FlixBus omilla vihreillään). Junilla on tumma reunaviiva, joka erottaa ne busseista;
   taajamajunat katkoviivalla
 - Haku paikkakunnan, aseman, linjan tai yhtiön nimellä; useampi hakusana rajaa
-  (esim. "lappeenranta jyväskylä")
+  (esim. "lappeenranta jyväskylä"). Paikkakunnan pääasema/-pysäkki tulee ensimmäisenä.
+  Lyhenteet: VR:n asemakoodit (esim. "tpe", "jy") ja puhekieliset lyhenteet
+  `SEARCH_ALIASES`-taulukosta (app.js), esim. "jkl"
 - Suodatus liikennöitsijän ja liikennetyypin mukaan painikkeilla (kaksoisnapsautus näyttää
   vain valitun); kausilinjat voi näyttää tai piilottaa. Lisäasetuksissa yksittäisten
   yhtiöiden valinta ja bussien luokittelurajat. Mobiilissa suodattimet ovat oletuksena kiinni.

@@ -220,12 +220,22 @@ def label_towns(trips: dict, stations: dict, radius_km: float = 12.0) -> None:
     towns = {sid: c.most_common(1)[0][0] for sid, c in votes.items()}
     anchors = [(stations[sid], town) for sid, town in towns.items()]
     places = main_places()
+    # Paikkakuntien likimääräiset sijainnit reittien päätepysäkeistä (reittinimen mukaan).
+    by_town = defaultdict(list)
+    for st, town in anchors:
+        by_town[town.casefold()].append(st)
     used = {s for t in trips.values() for _, s, _ in t["stops"]}
     for sid in used:
         st = stations[sid]
         town = towns.get(sid)
         if is_main_stop(st["n"], places):
-            st["main"] = True
+            # Kunnan niminen kylä tai pysäkki muualla (esim. "Lapinjärvi" Kaavilla) ei ole
+            # pääpysäkki: hylätään, jos paikkakunnan nimellä tunnetut päätepysäkit ovat kaikki yli 40 km päässä.
+            core = MAIN_STOP_SUFFIX.sub("", st["n"].strip()).strip(" ,").casefold()
+            known = by_town.get(core)
+            explicit = MAIN_STOP_SUFFIX.search(st["n"].strip()) is not None  # "X linja-autoasema" on aina asema
+            if explicit or not known or min(haversine_km(st, k) for k in known) <= 40:
+                st["main"] = True
         if town is None:
             best = min(anchors, key=lambda a: haversine_km(st, a[0]), default=None)
             if best and haversine_km(st, best[0]) <= radius_km:

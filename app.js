@@ -59,6 +59,10 @@
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Puhekieliset paikkakuntalyhenteet (normalisoitu muoto → paikkakunta normalisoituna).
+  const SEARCH_ALIASES = {
+    jkl: "jyvaskyla",
+  };
   const norm = (s) => s.toLocaleLowerCase("fi").normalize("NFD").replace(/[̀-ͯ]/g, "");
 
   // ---------------------------------------------------------------- data
@@ -529,23 +533,58 @@
     let html = "";
 
     if (query) {
-      const stations = Object.entries(data.stations)
-        .filter(([, s]) => norm(s.n).includes(query))
-        .sort((a, b) => (norm(a[1].n).startsWith(query) ? 0 : 1) - (norm(b[1].n).startsWith(query) ? 0 : 1) || a[1].n.localeCompare(b[1].n, "fi"))
-        .slice(0, 8);
+      const words = queryWords(query);
+      const stations = searchStations(words).slice(0, 6);
       html += stations
-        .map(([id, s]) => `<li class="station-item" data-station="${esc(id)}"><span></span>
+        .map(({ id, s, n }) => `<li class="station-item${s.main ? " main" : ""}" data-station="${esc(id)}"><span></span>
             <span class="name">${esc(s.n)}</span>
-            <span class="count">${(data.linesByStation.get(id) || []).filter(isVisible).length} linjaa</span></li>`)
+            <span class="count">${n} linjaa</span></li>`)
         .join("");
       // Jokaisen hakusanan pitää löytyä (esim. "lappeenranta jyväskylä").
-      const words = query.split(/\s+/);
-      visible = visible.filter((l) => words.every((w) => l.search.includes(w)));
+      visible = visible.filter((l) => words.every((alts) => alts.some((w) => l.search.includes(w))));
     }
 
     $("list-title").textContent = `Linjat (${visible.length})`;
     html += visible.map(lineItem).join("");
     list.innerHTML = html || `<li class="empty">Ei osumia.</li>`;
+  }
+
+  // Asemahaku: jokaisen hakusanan pitää osua nimeen. Järjestys: osuman laatu (nimen
+  // ensimmäinen sana > nimen alku > muu kokonainen sana > sanan alku > muu), pääasemat
+  // ensin, sitten näkyvien linjojen määrä.
+  // Lyhenteet: VR:n viralliset asemakoodit (vr:JY → "jy") ja SEARCH_ALIASES-taulukko.
+  // Palauttaa jokaiselle hakusanalle vaihtoehdot: [sana, ...laajennokset].
+  let codeAliases = null;
+  function queryWords(query) {
+    if (!codeAliases) {
+      codeAliases = {};
+      for (const [id, s] of Object.entries(state.data.stations)) {
+        if (id.startsWith("vr:") && s.main) codeAliases[norm(id.slice(3))] = norm(s.n).split(/[\s,]+/)[0];
+      }
+    }
+    return query.split(/\s+/).map((w) => {
+      const alts = [w, ...(SEARCH_ALIASES[w] ? [SEARCH_ALIASES[w]] : []), ...(codeAliases[w] ? [codeAliases[w]] : [])];
+      return [...new Set(alts)];
+    });
+  }
+
+  function searchStations(words) {
+    const out = [];
+    for (const [id, s] of Object.entries(state.data.stations)) {
+      const name = (s.norm ??= norm(s.n));
+      if (!words.every((alts) => alts.some((w) => name.includes(w)))) continue;
+      const tokens = (s.tokens ??= name.split(/[\s,()/-]+/).filter(Boolean));
+      let tier = 0;
+      for (const alts of words) {
+        // Nimen alku painaa enemmän kuin loppuun lisätty paikkakunta ("Kauppatori, Jyväskylä")
+        tier += Math.min(...alts.map((w) => tokens[0] === w ? 0 : name.startsWith(w) ? 1 : tokens.includes(w) ? 2
+          : tokens.some((t) => t.startsWith(w)) ? 3 : name.includes(w) ? 4 : 9));
+      }
+      const n = (state.data.linesByStation.get(id) || []).filter(isVisible).length;
+      out.push({ id, s, n, tier });
+    }
+    return out.sort((a, b) => (a.n ? 0 : 1) - (b.n ? 0 : 1) || a.tier - b.tier
+      || (b.s.main ? 1 : 0) - (a.s.main ? 1 : 0) || b.n - a.n || a.s.n.localeCompare(b.s.n, "fi"));
   }
 
   function lineItem(l) {
