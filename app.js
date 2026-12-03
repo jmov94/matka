@@ -100,6 +100,14 @@
       }
     }
     // "Pääasemat" näkyvät kaikilla zoomaustasoilla, muut pysäkit vasta lähempää.
+    // Päätepysäkki näytetään kaukaa vain, jos lähellä (alle 3 km) ei ole pääpysäkkiä:
+    // esim. Kyrkstad (Virkkala) jää piiloon, kun Virkkalan linja-autoasema näkyy.
+    const mains = Object.values(data.stations).filter((s) => s.main);
+    const nearMain = (s) => mains.some((m) => Math.abs(m.lat - s.lat) < 0.03 && Math.abs(m.lon - s.lon) < 0.06
+      && map.distance([m.lat, m.lon], [s.lat, s.lon]) < 3000);
+    for (const l of data.lines) {
+      l.ends = [l.stops[0], l.stops[l.stops.length - 1]].filter((id) => data.stations[id].main || !nearMain(data.stations[id]));
+    }
     data.major = new Set();
     for (const l of data.lines) {
       if (l.mode === "rail") l.stops.forEach((s) => data.major.add(s));
@@ -507,15 +515,11 @@
       if (showMinor || l.mode === "air") l.stops.forEach((s) => visibleStations.add(s));
       else if (showMain && l.mode === "bus") {
         l.stops.forEach((s) => data.stations[s].main && visibleStations.add(s));
-        visibleStations.add(l.stops[0]);
-        visibleStations.add(l.stops[l.stops.length - 1]);
+        l.ends.forEach((s) => visibleStations.add(s));
       }
       // Kaukaa katsottuna junista vain pääasemat; pikkuasemat näkyvät lähempää kuten bussipysäkit.
-      else if (l.mode === "rail") l.stops.forEach((s) => (data.stations[s].main || s === l.stops[0] || s === l.stops[l.stops.length - 1]) && visibleStations.add(s));
-      else if (l.group === "Kaukobussit") {
-        visibleStations.add(l.stops[0]);
-        visibleStations.add(l.stops[l.stops.length - 1]);
-      }
+      else if (l.mode === "rail") l.stops.forEach((s) => (data.stations[s].main || l.ends.includes(s)) && visibleStations.add(s));
+      else if (l.group === "Kaukobussit") l.ends.forEach((s) => visibleStations.add(s));
     }
     if (selLine) data.lineById.get(selLine).stops.forEach((s) => visibleStations.add(s));
     if (selected?.type === "station") visibleStations.add(selected.id);
