@@ -589,8 +589,14 @@
     const out = [];
     for (const [id, s] of Object.entries(state.data.stations)) {
       const name = (s.norm ??= norm(s.n));
-      if (!words.every((alts) => alts.some((w) => name.includes(w)))) continue;
       const tokens = (s.tokens ??= name.split(/[\s,()/-]+/).filter(Boolean));
+      // Useammalla hakusanalla jokaisen pitää osua sanan alkuun ("jkl oulu" ei löydä
+      // "Ammattikoulu, Jyväskylä"). Yksittäinen sana saa osua myös keskelle sanaa
+      // (esim. "satama" → "Länsisatama"), mutta sellaiset osumat järjestetään viimeisiksi.
+      const hit = words.length > 1
+        ? (w) => tokens.some((t) => t.startsWith(w))
+        : (w) => name.includes(w);
+      if (!words.every((alts) => alts.some(hit))) continue;
       let tier = 0;
       for (const alts of words) {
         // Nimen alku painaa enemmän kuin loppuun lisätty paikkakunta ("Kauppatori, Jyväskylä")
