@@ -206,12 +206,22 @@
     if (l.mode !== "bus") return l.baseGroup;
     if (l.fixed_group) return l.fixed_group; // feeds.json: classification.agency_groups
     const c = state.limits;
-    if (l.density <= c.express_density || l.km >= c.long_km) return "Kaukobussit";
+    if (l.km >= c.long_km || (l.density <= c.express_density && endsInBigCity(l))) return "Kaukobussit";
     if (l.km >= c.regional_km) return "Seutubussit";
     return "Lyhyet bussilinjat";
   }
 
-  function loadLimits() {
+  // Lyhyempi kaukobussi alkaa tai päättyy isoon kaupunkiin (feeds.json: classification.big_cities).
+  let bigCities = null;
+  function endsInBigCity(l) {
+    const list = state.data.classification?.big_cities;
+    if (!list) return true;
+    bigCities ??= new Set(list);
+    const { stations } = state.data;
+    return [l.stops[0], l.stops[l.stops.length - 1]].some((id) => bigCities.has(stations[id].place));
+  }
+
+    function loadLimits() {
     const defaults = { express_density: 0.4, long_km: 150, regional_km: 40 };
     for (const k of Object.keys(defaults)) {
       if (typeof state.data.classification?.[k] === "number") defaults[k] = state.data.classification[k];
@@ -274,7 +284,9 @@
   function updateGroupCounts() {
     for (const el of document.querySelectorAll("[data-group-count]")) {
       const g = el.dataset.groupCount;
-      el.textContent = state.data.lines.filter((l) => l.group === g).length;
+      el.textContent = g === "Lähiliikenne" // alueita ei ole vielä ladattu: koko määrä hakemistosta
+        ? state.localAreas.reduce((n, a) => n + a.lines, 0)
+        : state.data.lines.filter((l) => l.group === g).length;
     }
   }
 
