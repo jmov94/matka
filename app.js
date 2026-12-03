@@ -21,6 +21,7 @@
   const LOCAL_LOAD_ZOOM = 9; // lähiliikennealueet ladataan vasta, kun kartta on tätä lähempänä
   const CLASS_KEY = "matka.luokittelu";
   const FILTERS_KEY = "matka.suodattimet";
+  const LOCAL_ALL_KEY = "matka.lahiliikenneKaikkiZoomit";
   const MODES = [["rail", "Junat"], ["bus", "Bussit"], ["local", "Lähi"], ["air", "Lennot"]];
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
@@ -133,6 +134,7 @@
     for (const g of GROUP_ORDER) if (!HIDDEN_BY_DEFAULT.has(g)) state.groups.add(g);
     for (const l of data.lines) if (!GROUP_ORDER.includes(l.group)) state.groups.add(l.group);
     if (state.localAreas.length) state.hasLocal = true;
+    try { state.localAllZoom = localStorage.getItem(LOCAL_ALL_KEY) === "1"; } catch { state.localAllZoom = false; }
     state.defaultGroups = new Set(state.groups);
 
     state.dayIdx = clampDay(dayIndex(todayIso()));
@@ -156,8 +158,9 @@
   const localLoads = new Map(); // alueen id -> Promise
   function loadLocalAreas() {
     const on = state.groups.has("Lähiliikenne");
-    $("list-title").classList.toggle("zoomhint", on && map.getZoom() < LOCAL_LOAD_ZOOM && localLoads.size === 0);
-    if (!on || map.getZoom() < LOCAL_LOAD_ZOOM) return;
+    const tooFar = !state.localAllZoom && map.getZoom() < LOCAL_LOAD_ZOOM;
+    $("list-title").classList.toggle("zoomhint", on && tooFar && localLoads.size === 0);
+    if (!on || tooFar) return;
     const view = map.getBounds().pad(0.2);
     for (const a of state.localAreas) {
       if (!a.bbox || !state.ops.has(a.operator.id)) continue;
@@ -311,6 +314,8 @@
     updateGroupCounts();
     syncChips();
     buildAgencyList();
+    $("local-section").hidden = !state.hasLocal;
+    $("local-all-zoom").checked = state.localAllZoom;
     if (hasBus) buildLimitControls();
     else $("limits").hidden = true;
     // Suodattimet ovat oletuksena kiinni; auki/kiinni-tila muistetaan.
@@ -359,6 +364,10 @@
       const t = e.target;
       if (t.dataset.agency) toggle(state.hiddenAgencies, t.dataset.agency, !t.checked);
       if (t.id === "show-seasonal") state.onlyRunning = !t.checked;
+      if (t.id === "local-all-zoom") {
+        state.localAllZoom = t.checked;
+        try { localStorage.setItem(LOCAL_ALL_KEY, t.checked ? "1" : ""); } catch { /* yksityinen tila */ }
+      }
       refresh();
     });
     $("agency-search").addEventListener("input", (e) => {
