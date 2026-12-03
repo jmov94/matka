@@ -574,9 +574,9 @@
     list.innerHTML = html || `<li class="empty">Ei osumia.</li>`;
   }
 
-  // Asemahaku: jokaisen hakusanan pitää osua nimeen. Järjestys: osuman laatu (nimen
-  // ensimmäinen sana > nimen alku > muu kokonainen sana > sanan alku > muu), pääasemat
-  // ensin, sitten näkyvien linjojen määrä.
+  // Asemahaku: jokaisen hakusanan pitää osua nimeen. Järjestys: pääasemat ensin, sitten osuman
+  // laatu (nimen ensimmäinen sana > nimen alku > muu kokonainen sana > sanan alku > muu),
+  // sitten näkyvien linjojen määrä.
   // Lyhenteet: VR:n viralliset asemakoodit (vr:JY → "jy") ja SEARCH_ALIASES-taulukko.
   // Palauttaa jokaiselle hakusanalle vaihtoehdot: [sana, ...laajennokset].
   let codeAliases = null;
@@ -628,8 +628,9 @@
       const n = (state.data.linesByStation.get(id) || []).filter(isVisible).length;
       out.push({ id, s, n, tier });
     }
-    return out.sort((a, b) => (a.n ? 0 : 1) - (b.n ? 0 : 1) || a.tier - b.tier
-      || (b.s.main ? 1 : 0) - (a.s.main ? 1 : 0) || b.n - a.n || a.s.n.localeCompare(b.s.n, "fi"));
+    // Pääpysäkki ensin (esim. "kittilä" → Hotelli Kittilä ennen Kittilä th:ta), sitten osuman laatu.
+    return out.sort((a, b) => (a.n ? 0 : 1) - (b.n ? 0 : 1) || (b.s.main ? 1 : 0) - (a.s.main ? 1 : 0)
+      || a.tier - b.tier || b.n - a.n || a.s.n.localeCompare(b.s.n, "fi"));
   }
 
   function lineItem(l) {
