@@ -1,0 +1,399 @@
+/* Matka – Suomen kaukoliikenteen reittikartta */
+(() => {
+  "use strict";
+
+  const GROUP_STYLE = {
+    // Linjaryhmän tyyli kartalla. Tuntemattomat ryhmät saavat oletustyylin.
+    "Kaukojunat": { weight: 4, dashArray: null },
+    "Taajamajunat": { weight: 3, dashArray: "6 6" },
+    "Kaukobussit": { weight: 3, dashArray: null },
+  };
+  const DEFAULT_STYLE = { weight: 3, dashArray: null };
+
+  const state = {
+    data: null,
+    ops: new Set(),
+    groups: new Set(),
+    onlyRunning: true,
+    query: "",
+    selected: null, // { type: "line"|"station", id }
+  };
+
+  const map = L.map("map", { zoomControl: true, preferCanvas: false }).setView([64.5, 26], 5);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+
+  const lineLayer = L.layerGroup().addTo(map);
+  const stationLayer = L.layerGroup().addTo(map);
+  const polylines = new Map(); // line id -> L.Polyline
+  const markers = new Map(); // station id -> L.CircleMarker
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const norm = (s) => s.toLocaleLowerCase("fi").normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+  // ---------------------------------------------------------------- data
+
+  fetch("data/routes.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    })
+    .then(init)
+    .catch((err) => {
+      $("line-list").innerHTML = `<li class="empty">Reittidatan lataus epäonnistui (${esc(err.message)}).</li>`;
+    });
+
+  function init(data) {
+    state.data = data;
+    data.lineById = new Map(data.lines.map((l) => [l.id, l]));
+    data.linesByStation = new Map();
+    for (const l of data.lines) {
+      l.total = l.deps.fwd.length + l.deps.back.length;
+      l.search = norm([l.name, ...l.types, ...l.stops.map((s) => data.stations[s].n), data.operators[l.op].name].join(" "));
+      for (const s of l.served) {
+        if (!data.linesByStation.has(s)) data.linesByStation.set(s, []);
+        data.linesByStation.get(s).push(l);
+      }
+    }
+    for (const op of Object.keys(data.operators)) state.ops.add(op);
+    for (const l of data.lines) state.groups.add(l.group);
+
+    buildFilters();
+    drawLines();
+    drawStations();
+    renderSources();
+    readHash();
+    refresh();
+  }
+
+  // ------------------------------------------------------------- filters
+
+  function buildFilters() {
+    const { data } = state;
+    $("operator-filters").innerHTML = Object.values(data.operators)
+      .map((op) => `<label class="check"><input type="checkbox" data-op="${esc(op.id)}" checked>
+          <span class="swatch" style="color:${esc(op.color)}"></span>${esc(op.name)}
+          <span class="note">(${data.lines.filter((l) => l.op === op.id).length})</span></label>`)
+      .join("");
+    const groups = [...state.groups];
+    $("group-filters").innerHTML = groups
+      .map((g) => {
+        const st = GROUP_STYLE[g] || DEFAULT_STYLE;
+        return `<label class="check"><input type="checkbox" data-group="${esc(g)}" checked>
+          <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:#555"></span>${esc(g)}</label>`;
+      })
+      .join("");
+
+    $("filters").addEventListener("change", (e) => {
+      const t = e.target;
+      if (t.dataset.op) t.checked ? state.ops.add(t.dataset.op) : state.ops.delete(t.dataset.op);
+      if (t.dataset.group) t.checked ? state.groups.add(t.dataset.group) : state.groups.delete(t.dataset.group);
+      if (t.id === "only-running") state.onlyRunning = t.checked;
+      refresh();
+    });
+    $("search").addEventListener("input", (e) => {
+      state.query = norm(e.target.value.trim());
+      refresh();
+    });
+  }
+
+  function isVisible(l) {
+    if (!state.ops.has(l.op) || !state.groups.has(l.group)) return false;
+    if (state.onlyRunning && l.total === 0) return false;
+    return true;
+  }
+
+  // ----------------------------------------------------------------- map
+
+  function lineColor(l) {
+    return state.data.operators[l.op].color;
+  }
+
+  function drawLines() {
+    // Pitkät linjat ensin, jotta lyhyet jäävät päälle ja ovat klikattavissa.
+    const sorted = [...state.data.lines].sort((a, b) => b.shape.length - a.shape.length);
+    for (const l of sorted) {
+      const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
+      const pl = L.polyline(l.shape, {
+        color: lineColor(l),
+        weight: st.weight,
+        dashArray: st.dashArray,
+        opacity: 0.85,
+      });
+      pl.bindTooltip(`${esc(l.name)}<br><span class="note">${esc(l.types.join(", "))}</span>`, { sticky: true, className: "line-tip" });
+      pl.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        select({ type: "line", id: l.id });
+      });
+      pl.on("mouseover", () => highlightListItem(l.id, true));
+      pl.on("mouseout", () => highlightListItem(l.id, false));
+      polylines.set(l.id, pl);
+    }
+  }
+
+  function drawStations() {
+    const { data } = state;
+    for (const [id, s] of Object.entries(data.stations)) {
+      const m = L.circleMarker([s.lat, s.lon], {
+        radius: 4, color: "#333", weight: 1.5, fillColor: "#fff", fillOpacity: 1,
+      });
+      m.bindTooltip(esc(s.n), { direction: "top", offset: [0, -4] });
+      m.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        select({ type: "station", id });
+      });
+      markers.set(id, m);
+    }
+    map.on("click", () => select(null));
+  }
+
+  function refresh() {
+    const { data, selected } = state;
+    const visible = data.lines.filter(isVisible);
+    const visibleIds = new Set(visible.map((l) => l.id));
+
+    // Linjat kartalla
+    const selLine = selected?.type === "line" ? selected.id : null;
+    const selStationLines = selected?.type === "station"
+      ? new Set((data.linesByStation.get(selected.id) || []).map((l) => l.id))
+      : null;
+    for (const [id, pl] of polylines) {
+      const show = visibleIds.has(id) || id === selLine;
+      if (show && !lineLayer.hasLayer(pl)) lineLayer.addLayer(pl);
+      if (!show && lineLayer.hasLayer(pl)) lineLayer.removeLayer(pl);
+      if (!show) continue;
+      const l = data.lineById.get(id);
+      const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
+      const focus = selLine ? id === selLine : selStationLines ? selStationLines.has(id) : true;
+      pl.setStyle({
+        opacity: focus ? 0.9 : 0.15,
+        weight: id === selLine ? st.weight + 3 : st.weight,
+      });
+      if (id === selLine) pl.bringToFront();
+    }
+
+    // Asemat: näytetään näkyvien linjojen asemat
+    const visibleStations = new Set();
+    for (const l of visible) l.stops.forEach((s) => visibleStations.add(s));
+    if (selLine) data.lineById.get(selLine).stops.forEach((s) => visibleStations.add(s));
+    if (selected?.type === "station") visibleStations.add(selected.id);
+    const selStops = selLine ? new Set(data.lineById.get(selLine).served) : null;
+    for (const [id, m] of markers) {
+      const show = visibleStations.has(id);
+      if (show && !stationLayer.hasLayer(m)) stationLayer.addLayer(m);
+      if (!show && stationLayer.hasLayer(m)) stationLayer.removeLayer(m);
+      const isSel = selected?.type === "station" && selected.id === id;
+      const dim = selStops && !selStops.has(id);
+      m.setStyle({
+        radius: isSel ? 7 : 4,
+        fillColor: isSel ? "#0b6bcb" : "#fff",
+        opacity: dim ? 0.25 : 1,
+        fillOpacity: dim ? 0.25 : 1,
+      });
+      if (isSel) m.bringToFront();
+    }
+
+    renderList(visible);
+    renderDetail();
+  }
+
+  // ---------------------------------------------------------------- list
+
+  function renderList(visible) {
+    const { data, query } = state;
+    const list = $("line-list");
+    let html = "";
+
+    if (query) {
+      const stations = Object.entries(data.stations)
+        .filter(([, s]) => norm(s.n).includes(query))
+        .sort((a, b) => (norm(a[1].n).startsWith(query) ? 0 : 1) - (norm(b[1].n).startsWith(query) ? 0 : 1) || a[1].n.localeCompare(b[1].n, "fi"))
+        .slice(0, 8);
+      html += stations
+        .map(([id, s]) => `<li class="station-item" data-station="${esc(id)}"><span></span>
+            <span class="name">${esc(s.n)}</span>
+            <span class="count">${(data.linesByStation.get(id) || []).filter(isVisible).length} linjaa</span></li>`)
+        .join("");
+      visible = visible.filter((l) => l.search.includes(query));
+    }
+
+    $("list-title").textContent = `Linjat (${visible.length})`;
+    html += visible.map(lineItem).join("");
+    list.innerHTML = html || `<li class="empty">Ei osumia.</li>`;
+  }
+
+  function lineItem(l) {
+    const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
+    const color = lineColor(l);
+    const count = l.total
+      ? `${l.total} vuoroa`
+      : `<span title="Ei liikennettä viitepäivänä">kausi</span>`;
+    return `<li data-line="${esc(l.id)}">
+        <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:${esc(color)}"></span>
+        <span class="name">${esc(l.name)}</span>
+        <span class="count">${count}</span>
+        <span class="meta">${esc(state.data.operators[l.op].name)} · ${esc(l.types.join(", "))} · ${l.stops.length} pysähdystä</span>
+      </li>`;
+  }
+
+  function highlightListItem(id, on) {
+    const el = $("line-list").querySelector(`[data-line="${CSS.escape(id)}"]`);
+    if (el) el.classList.toggle("hl", on);
+  }
+
+  $("line-list").addEventListener("click", (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
+    if (li.dataset.line) select({ type: "line", id: li.dataset.line }, true);
+    if (li.dataset.station) select({ type: "station", id: li.dataset.station }, true);
+  });
+  $("line-list").addEventListener("mouseover", (e) => {
+    const li = e.target.closest("li[data-line]");
+    if (!li || state.selected) return;
+    const pl = polylines.get(li.dataset.line);
+    if (pl) pl.setStyle({ weight: (GROUP_STYLE[state.data.lineById.get(li.dataset.line).group] || DEFAULT_STYLE).weight + 3 }).bringToFront();
+  });
+  $("line-list").addEventListener("mouseout", (e) => {
+    const li = e.target.closest("li[data-line]");
+    if (!li || state.selected) return;
+    const pl = polylines.get(li.dataset.line);
+    if (pl) pl.setStyle({ weight: (GROUP_STYLE[state.data.lineById.get(li.dataset.line).group] || DEFAULT_STYLE).weight });
+  });
+
+  // -------------------------------------------------------------- detail
+
+  function select(sel, fit = false) {
+    state.selected = sel;
+    writeHash();
+    refresh();
+    if (!sel) return;
+    if (sel.type === "line") {
+      const pl = polylines.get(sel.id);
+      if (pl && (fit || !map.getBounds().contains(pl.getBounds()))) map.fitBounds(pl.getBounds(), { padding: [30, 30] });
+    } else {
+      const s = state.data.stations[sel.id];
+      if (s && (fit || !map.getBounds().contains([s.lat, s.lon]))) map.setView([s.lat, s.lon], Math.max(map.getZoom(), 8));
+    }
+    $("detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function renderDetail() {
+    const el = $("detail");
+    const sel = state.selected;
+    if (!sel) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.hidden = false;
+    el.innerHTML = sel.type === "line" ? lineDetail(state.data.lineById.get(sel.id)) : stationDetail(sel.id);
+  }
+
+  function fmtDate(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return `${d}.${m}.${y}`;
+  }
+
+  function lineDetail(l) {
+    if (!l) return "";
+    const { data } = state;
+    const op = data.operators[l.op];
+    const color = lineColor(l);
+    const first = data.stations[l.stops[0]].n;
+    const last = data.stations[l.stops[l.stops.length - 1]].n;
+    const refDate = fmtDate(data.refDate);
+    const dirs = [
+      [`${first} → ${last}`, l.deps.fwd],
+      [`${last} → ${first}`, l.deps.back],
+    ];
+    const deps = l.total
+      ? dirs.map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
+      : `<p class="note">Ei vuoroja viitepäivänä ${esc(refDate)}.</p>`;
+    const period = l.period ? `<p class="note">Liikennöi ${l.days} päivänä välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
+    const extra = l.served.filter((s) => !l.stops.includes(s));
+    const extraHtml = extra.length
+      ? `<p class="note">Osa vuoroista pysähtyy myös: ${extra.map((s) => stationLink(s)).join(", ")}</p>`
+      : "";
+
+    return `<button class="close" aria-label="Sulje" data-close>×</button>
+      <h3>${esc(l.name)}</h3>
+      <div class="tags">
+        <span class="tag op-tag" style="background:${esc(op.color)}">${esc(op.name)}</span>
+        ${l.types.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
+        <span class="tag">${esc(l.group)}</span>
+      </div>
+      <h2>Lähdöt lähtöasemalta ${esc(refDate)}</h2>
+      ${deps}
+      ${period}
+      <h2>Pysähdykset (tavallisin vuoro)</h2>
+      <ol style="--c:${esc(color)}">${l.stops.map((s) => `<li>${stationLink(s)}</li>`).join("")}</ol>
+      ${extraHtml}
+      ${l.trains.length ? `<h2>Junat / vuorot</h2><p class="trains">${l.trains.map(esc).join(", ")}</p>` : ""}
+      ${op.url ? `<p><a href="${esc(op.url)}" target="_blank" rel="noopener">Aikataulut ja liput: ${esc(op.name)} ↗</a></p>` : ""}`;
+  }
+
+  function stationDetail(id) {
+    const { data } = state;
+    const s = data.stations[id];
+    if (!s) return "";
+    const lines = (data.linesByStation.get(id) || []).slice().sort((a, b) => b.total - a.total);
+    const shown = lines.filter(isVisible);
+    const hidden = lines.length - shown.length;
+    return `<button class="close" aria-label="Sulje" data-close>×</button>
+      <h3>${esc(s.n)}</h3>
+      <p class="note">${shown.length} linjaa${hidden ? `, lisäksi ${hidden} piilotettu suodattimilla` : ""}</p>
+      <ul id="station-lines" style="list-style:none;padding:0;margin:6px 0 0">
+        ${shown.map((l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
+            <span class="note"> · ${esc(l.types.join(", "))} · ${l.total ? l.total + " vuoroa" : "kausi"}</span></li>`).join("")}
+      </ul>`;
+  }
+
+  function stationLink(id) {
+    const s = state.data.stations[id];
+    return `<button class="linklike" data-station="${esc(id)}">${esc(s ? s.n : id)}</button>`;
+  }
+
+  $("detail").addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (!t) return;
+    if (t.hasAttribute("data-close")) select(null);
+    else if (t.dataset.line) select({ type: "line", id: t.dataset.line }, true);
+    else if (t.dataset.station) select({ type: "station", id: t.dataset.station }, true);
+  });
+
+  // ------------------------------------------------------------- sources
+
+  function renderSources() {
+    const { data } = state;
+    const items = data.sources.map((s) => {
+      const op = data.operators[s.id];
+      const valid = s.validFrom ? ` (voimassa ${esc(fmtYmd(s.validFrom))}–${esc(fmtYmd(s.validTo))})` : "";
+      return `<p>${esc(op ? op.name : s.id)}: ${esc(s.attribution)}${valid}</p>`;
+    });
+    $("sources").innerHTML = `<p><strong>Lähteet</strong></p>${items.join("")}
+      <p>Vuoromäärät viitepäivältä ${esc(fmtDate(data.refDate))}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
+  }
+
+  function fmtYmd(s) {
+    return s.length === 8 ? `${+s.slice(6, 8)}.${+s.slice(4, 6)}.${s.slice(0, 4)}` : s;
+  }
+
+  // ---------------------------------------------------------------- hash
+
+  function writeHash() {
+    const sel = state.selected;
+    const h = sel ? `#${sel.type}=${encodeURIComponent(sel.id)}` : "";
+    if (location.hash !== h) history.replaceState(null, "", h || location.pathname + location.search);
+  }
+
+  function readHash() {
+    const m = location.hash.match(/^#(line|station)=(.+)$/);
+    if (!m) return;
+    const id = decodeURIComponent(m[2]);
+    const ok = m[1] === "line" ? state.data.lineById.has(id) : id in state.data.stations;
+    if (ok) setTimeout(() => select({ type: m[1], id }, true), 0);
+  }
+})();

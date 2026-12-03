@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matka – Suomen kaukoliikenteen reitit</title>
+  <meta name="description" content="Kartta Suomen julkisen kaukoliikenteen reiteistä: junat ja kaukobussit.">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside id="panel">
+    <header>
+      <h1>Matka</h1>
+      <p class="subtitle">Suomen julkisen kaukoliikenteen reitit</p>
+    </header>
+
+    <input id="search" type="search" placeholder="Hae paikkakuntaa, asemaa tai linjaa…" autocomplete="off" aria-label="Haku">
+
+    <details id="filters" open>
+      <summary>Suodattimet</summary>
+      <fieldset>
+        <legend>Liikennöitsijä</legend>
+        <div id="operator-filters"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Liikennetyyppi</legend>
+        <div id="group-filters"></div>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="only-running" checked> Vain viitepäivänä liikennöivät</label>
+    </details>
+
+    <section id="detail" hidden></section>
+
+    <section id="list-section">
+      <h2 id="list-title">Linjat</h2>
+      <ul id="line-list"></ul>
+    </section>
+
+    <footer id="sources"></footer>
+  </aside>
+  <main id="map" aria-label="Kartta"></main>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

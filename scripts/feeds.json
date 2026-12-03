@@ -1,0 +1,22 @@
+{
+  "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py.",
+  "feeds": [
+    {
+      "id": "vr",
+      "url": "https://rata.digitraffic.fi/api/v1/trains/gtfs-passenger.zip",
+      "headers": { "Digitraffic-User": "matka-reittikartta" },
+      "attribution": "Fintraffic / digitraffic.fi, CC BY 4.0",
+      "mode": "rail",
+      "route_types": [2, 100, 101, 102, 103, 105, 106],
+      "agencies": ["VR"],
+      "operator": { "id": "vr", "name": "VR", "url": "https://www.vr.fi", "color": "#00a651" },
+      "categories": {
+        "S": { "name": "Pendolino", "group": "Kaukojunat" },
+        "IC": { "name": "InterCity", "group": "Kaukojunat" },
+        "PYO": { "name": "Yöjuna", "group": "Kaukojunat" },
+        "HDM": { "name": "Taajamajuna", "group": "Taajamajunat" },
+        "H": { "name": "Taajamajuna", "group": "Taajamajunat" }
+      }
+    }
+  ]
+}
