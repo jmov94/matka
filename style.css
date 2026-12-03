@@ -228,6 +228,11 @@ a.linklike { text-decoration: none; }
 #line-list .station-item.main .name::before { color: #1d2329; font-size: 0.85rem; vertical-align: 1px; }
 #list-title.loading::after { content: " · ladataan…"; font-weight: normal; color: #888; }
 #list-title.zoomhint::after { content: " · lähiliikenne näkyy, kun zoomaat lähemmäs"; font-weight: normal; color: #888; font-size: 0.8em; }
-#line-list .more-item { color: var(--accent, #1a6fd1); cursor: pointer; font-size: 0.85rem; padding: 8px 4px; }
+#line-list li.more-item { display: block; color: var(--accent, #1a6fd1); cursor: pointer; font-size: 0.85rem; padding: 8px 4px; }
 #line-list .more-item:hover { text-decoration: underline; }
 #line-list .pair-item { cursor: pointer; }
+#agency-list li[data-name] { display: flex; align-items: center; gap: 6px; }
+#agency-list li[data-name] .check { flex: 1; }
+#agency-list .only { font-size: 0.75rem; opacity: 0; }
+#agency-list li:hover .only, #agency-list .only:focus { opacity: 1; }
+@media (hover: none) { #agency-list .only { opacity: 1; } }

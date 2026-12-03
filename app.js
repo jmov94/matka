@@ -42,6 +42,7 @@
     data: null,
     ops: new Set(),
     hiddenAgencies: new Set(), // yksittäiset yhtiöt, jotka käyttäjä on piilottanut
+    onlyAgency: null, // "vain"-valinta: näytetään vain tämän yhtiön linjat (ryhmistä riippumatta)
     groups: new Set(),
     onlyRunning: true,
     query: "",
@@ -185,6 +186,7 @@
       prepareLines(d.lines);
       drawLines(d.lines);
       drawStations(fresh);
+      buildAgencyList(); // lähiliikenteen yhtiöt (esim. muiden kuntien liikennöitsijät) listaan
       computeDay();
       refresh();
     }).catch((err) => {
@@ -374,6 +376,16 @@
         refresh();
         return;
       }
+      const only = e.target.closest("[data-agency-only]");
+      if (only || e.target.closest("#agency-only-clear")) {
+        const name = only?.dataset.agencyOnly;
+        state.onlyAgency = name && state.onlyAgency !== name ? name : null;
+        refresh();
+        // Kartta yhtiön linjoihin (pieni yhtiö voi olla missä päin Suomea tahansa)
+        const shown = state.onlyAgency ? data.lines.filter(isVisible) : [];
+        if (shown.length) map.fitBounds(L.latLngBounds(shown.flatMap((l) => l.shape)), { padding: [30, 30], maxZoom: 11 });
+        return;
+      }
       const all = e.target.closest("[data-agency-all]");
       if (all) {
         const show = all.dataset.agencyAll === "1";
@@ -397,24 +409,28 @@
       }
       refresh();
     });
-    $("agency-search").addEventListener("input", (e) => {
-      const q = norm(e.target.value.trim());
-      let head = null, any = false;
-      for (const li of $("agency-list").children) {
-        if (li.classList.contains("head")) {
-          if (head) head.hidden = !any;
-          head = li; any = false;
-          continue;
-        }
-        li.hidden = !norm(li.dataset.name).includes(q);
-        any ||= !li.hidden;
-      }
-      if (head) head.hidden = !any;
-    });
+    $("agency-search").addEventListener("input", filterAgencyList);
     $("search").addEventListener("input", (e) => {
       state.query = norm(e.target.value.trim());
       refresh();
     });
+  }
+
+  // Yhtiöhaku: hakusanat saavat osua mihin kohtaan nimeä tahansa ("kosonen", "lauhamo oy").
+  function filterAgencyList() {
+    const words = norm($("agency-search").value.trim()).split(/\s+/).filter(Boolean);
+    let head = null, any = false;
+    for (const li of $("agency-list").children) {
+      if (li.classList.contains("head")) {
+        if (head) head.hidden = !any;
+        head = li; any = false;
+        continue;
+      }
+      const name = norm(li.dataset.name);
+      li.hidden = !words.every((w) => name.includes(w));
+      any ||= !li.hidden;
+    }
+    if (head) head.hidden = !any;
   }
 
   // Yhtiölista lisäasetuksissa: liikennöitsijät, joiden linjoilla on useita alkuperäisiä yhtiöitä.
@@ -428,23 +444,26 @@
       const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fi"));
       html += `<li class="head"><span class="dot" style="background:${esc(op.color)}"></span>${esc(op.name)}</li>`
         + items.map(([name, n]) => `<li data-name="${esc(name)}"><label class="check">
-          <input type="checkbox" data-agency="${esc(name)}" checked><span>${esc(name)}</span><span class="note">${n}</span></label></li>`).join("");
+          <input type="checkbox" data-agency="${esc(name)}" ${state.hiddenAgencies.has(name) ? "" : "checked"}><span>${esc(name)}</span><span class="note">${n}</span></label>
+          <button type="button" class="linklike only" data-agency-only="${esc(name)}" title="Näytä kartalla vain tämän yhtiön linjat">vain</button></li>`).join("");
     }
     $("agency-list").innerHTML = html;
     $("agency-section").hidden = !html;
+    filterAgencyList();
   }
 
   function filtersChanged() {
     const dg = state.defaultGroups;
     return state.ops.size !== Object.keys(state.data.operators).length
       || state.groups.size !== dg.size || [...dg].some((g) => !state.groups.has(g))
-      || state.hiddenAgencies.size > 0 || !state.onlyRunning;
+      || state.hiddenAgencies.size > 0 || !state.onlyRunning || !!state.onlyAgency;
   }
 
   function resetFilters() {
     state.ops = new Set(Object.keys(state.data.operators));
     state.groups = new Set(state.defaultGroups);
     state.hiddenAgencies.clear();
+    state.onlyAgency = null;
     state.onlyRunning = true;
     $("show-seasonal").checked = false;
     for (const cb of document.querySelectorAll("[data-agency]")) cb.checked = true;
@@ -469,17 +488,21 @@
     const dg = state.defaultGroups;
     const n = Object.keys(state.data.operators).filter((o) => !state.ops.has(o)).length
       + [...new Set([...dg, ...state.groups])].filter((g) => dg.has(g) !== state.groups.has(g)).length
-      + state.hiddenAgencies.size + (state.onlyRunning ? 0 : 1);
+      + state.hiddenAgencies.size + (state.onlyRunning ? 0 : 1) + (state.onlyAgency ? 1 : 0);
     $("filter-badge").hidden = !n;
     $("filter-badge").textContent = n;
     $("filter-btn").title = n ? `${n} suodatinta muutettu oletuksesta` : "Suodattimet";
     const h = state.hiddenAgencies.size;
     $("filter-summary").textContent = `Näkyvissä ${visible.length}/${state.data.lines.length} linjaa`
-      + (h ? ` · ${h} ${h === 1 ? "yhtiö" : "yhtiötä"} piilotettu` : "");
+      + (state.onlyAgency ? ` · vain ${state.onlyAgency}` : h ? ` · ${h} ${h === 1 ? "yhtiö" : "yhtiötä"} piilotettu` : "");
+    $("agency-only").hidden = !state.onlyAgency;
+    $("agency-only-name").textContent = state.onlyAgency || "";
   }
 
   function isVisible(l) {
-    if (!state.ops.has(l.op) || !state.groups.has(l.group)) return false;
+    if (state.onlyAgency) {
+      if (l.agency !== state.onlyAgency) return false;
+    } else if (!state.ops.has(l.op) || !state.groups.has(l.group)) return false;
     if (l.agency && state.hiddenAgencies.has(l.agency)) return false;
     if (state.onlyRunning && !l.weekDays.length) return false; // ei liikennettä valitulla viikolla
     return true;
