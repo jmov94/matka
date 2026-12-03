@@ -1,15 +1,17 @@
 {
-  "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py.",
+  "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py. Kunkin syötteen 'operators'-listasta valitaan ensimmäinen, jonka 'agencies' sisältää reitin liikennöitsijän ('*' = kaikki loput). 'min_km' = linjan pysäkkien vähimmäisetäisyys lähtöpysäkistä, jolla linja lasketaan kaukoliikenteeksi.",
   "feeds": [
     {
       "id": "vr",
+      "name": "VR (junat)",
       "url": "https://rata.digitraffic.fi/api/v1/trains/gtfs-passenger.zip",
       "headers": { "Digitraffic-User": "matka-reittikartta" },
       "attribution": "Fintraffic / digitraffic.fi, CC BY 4.0",
       "mode": "rail",
       "route_types": [2, 100, 101, 102, 103, 105, 106],
-      "agencies": ["VR"],
-      "operator": { "id": "vr", "name": "VR", "url": "https://www.vr.fi", "color": "#00a651" },
+      "operators": [
+        { "id": "vr", "name": "VR", "url": "https://www.vr.fi", "color": "#00a651", "agencies": ["VR"] }
+      ],
       "categories": {
         "S": { "name": "Pendolino", "group": "Kaukojunat" },
         "IC": { "name": "InterCity", "group": "Kaukojunat" },
@@ -17,6 +19,26 @@
         "HDM": { "name": "Taajamajuna", "group": "Taajamajunat" },
         "H": { "name": "Taajamajuna", "group": "Taajamajunat" }
       }
+    },
+    {
+      "id": "matka",
+      "name": "Valtakunnallinen joukkoliikenne (bussit)",
+      "url": "https://api.digitransit.fi/routing-data/v3/finland/MATKA-gtfs.zip",
+      "api_key_env": "DIGITRANSIT_API_KEY",
+      "api_key_header": "digitransit-subscription-key",
+      "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+      "mode": "bus",
+      "route_types": [3, 200, 201, 202, 700, 701, 702],
+      "merge_stops": true,
+      "group_by": "route_name",
+      "operators": [
+        { "id": "onnibus", "name": "OnniBus", "url": "https://www.onnibus.com", "color": "#d6247a",
+          "agencies": ["OnniBus", "Onnibus.com Oy"], "group": "Kaukobussit", "type": "OnniBus", "min_km": 30 },
+        { "id": "flixbus", "name": "FlixBus", "url": "https://www.flixbus.fi", "color": "#f26b1d",
+          "agencies": ["FlixBus Finland Oy"], "group": "Kaukobussit", "type": "FlixBus", "min_km": 30 },
+        { "id": "muut", "name": "Muut kaukobussit", "url": "https://www.matkahuolto.fi", "color": "#3b6fd1",
+          "agencies": "*", "group": "Kaukobussit", "type": "", "min_km": 100, "show_agency": true }
+      ]
     }
   ]
 }

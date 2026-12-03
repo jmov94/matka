@@ -9,6 +9,7 @@
     "Kaukobussit": { weight: 3, dashArray: null },
   };
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
+  const MINOR_STOP_ZOOM = 9;
 
   const state = {
     data: null,
@@ -19,7 +20,7 @@
     selected: null, // { type: "line"|"station", id }
   };
 
-  const map = L.map("map", { zoomControl: true, preferCanvas: false }).setView([64.5, 26], 5);
+  const map = L.map("map", { zoomControl: true, preferCanvas: true }).setView([64.5, 26], 5);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -52,12 +53,25 @@
     data.linesByStation = new Map();
     for (const l of data.lines) {
       l.total = l.deps.fwd.length + l.deps.back.length;
-      l.search = norm([l.name, ...l.types, ...l.stops.map((s) => data.stations[s].n), data.operators[l.op].name].join(" "));
+      l.search = norm([l.name, ...l.types, ...l.codes, l.agency || "", ...l.stops.map((s) => data.stations[s].n), data.operators[l.op].name].join(" "));
       for (const s of l.served) {
         if (!data.linesByStation.has(s)) data.linesByStation.set(s, []);
         data.linesByStation.get(s).push(l);
       }
     }
+    // "Pääasemat" näkyvät kaikilla zoomaustasoilla, muut pysäkit vasta lähempää.
+    data.major = new Set();
+    for (const l of data.lines) {
+      if (l.mode === "rail") l.stops.forEach((s) => data.major.add(s));
+      data.major.add(l.stops[0]);
+      data.major.add(l.stops[l.stops.length - 1]);
+    }
+    // Solmupysäkit (vähintään 3 linjaa) näytetään pitkien linjojen tiivistetyssä pysäkkilistassa.
+    data.hubs = new Set(data.major);
+    for (const [s, ls] of data.linesByStation) if (ls.length >= 3) data.hubs.add(s);
+    const opOrder = Object.keys(data.operators);
+    data.lines.sort((a, b) => opOrder.indexOf(a.op) - opOrder.indexOf(b.op)
+      || a.group.localeCompare(b.group, "fi") || a.name.localeCompare(b.name, "fi"));
     for (const op of Object.keys(data.operators)) state.ops.add(op);
     for (const l of data.lines) state.groups.add(l.group);
 
@@ -123,7 +137,7 @@
         dashArray: st.dashArray,
         opacity: 0.85,
       });
-      pl.bindTooltip(`${esc(l.name)}<br><span class="note">${esc(l.types.join(", "))}</span>`, { sticky: true, className: "line-tip" });
+      pl.bindTooltip(`${esc(l.name)}<br><span class="note">${esc(metaLine(l))}</span>`, { sticky: true, className: "line-tip" });
       pl.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
         select({ type: "line", id: l.id });
@@ -148,6 +162,7 @@
       markers.set(id, m);
     }
     map.on("click", () => select(null));
+    map.on("zoomend", () => state.data && refresh());
   }
 
   function refresh() {
@@ -177,7 +192,8 @@
 
     // Asemat: näytetään näkyvien linjojen asemat
     const visibleStations = new Set();
-    for (const l of visible) l.stops.forEach((s) => visibleStations.add(s));
+    const showMinor = map.getZoom() >= MINOR_STOP_ZOOM;
+    for (const l of visible) l.stops.forEach((s) => (showMinor || data.major.has(s)) && visibleStations.add(s));
     if (selLine) data.lineById.get(selLine).stops.forEach((s) => visibleStations.add(s));
     if (selected?.type === "station") visibleStations.add(selected.id);
     const selStops = selLine ? new Set(data.lineById.get(selLine).served) : null;
@@ -235,8 +251,16 @@
         <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:${esc(color)}"></span>
         <span class="name">${esc(l.name)}</span>
         <span class="count">${count}</span>
-        <span class="meta">${esc(state.data.operators[l.op].name)} · ${esc(l.types.join(", "))} · ${l.stops.length} pysähdystä</span>
+        <span class="meta">${esc(metaLine(l))} · ${l.stops.length} pysähdystä</span>
       </li>`;
+  }
+
+  function metaLine(l) {
+    const parts = [l.agency || state.data.operators[l.op].name];
+    const types = l.types.filter((t) => t !== parts[0]);
+    if (types.length) parts.push(types.join(", "));
+    else if (l.codes.length && l.mode !== "rail") parts.push(l.codes.slice(0, 3).join(", "));
+    return parts.join(" · ");
   }
 
   function highlightListItem(id, on) {
@@ -322,16 +346,17 @@
       <h3>${esc(l.name)}</h3>
       <div class="tags">
         <span class="tag op-tag" style="background:${esc(op.color)}">${esc(op.name)}</span>
-        ${l.types.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
+        ${l.agency ? `<span class="tag">${esc(l.agency)}</span>` : ""}
+        ${l.types.filter((t) => t !== op.name).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
         <span class="tag">${esc(l.group)}</span>
       </div>
       <h2>Lähdöt lähtöasemalta ${esc(refDate)}</h2>
       ${deps}
       ${period}
-      <h2>Pysähdykset (tavallisin vuoro)</h2>
-      <ol style="--c:${esc(color)}">${l.stops.map((s) => `<li>${stationLink(s)}</li>`).join("")}</ol>
+      <h2>Pysäkit (tavallisin vuoro, ${l.stops.length})</h2>
+      ${stopList(l, color)}
       ${extraHtml}
-      ${l.trains.length ? `<h2>Junat / vuorot</h2><p class="trains">${l.trains.map(esc).join(", ")}</p>` : ""}
+      ${l.codes.length ? `<h2>${l.mode === "rail" ? "Junat" : "Linjatunnukset"}</h2><p class="trains">${l.codes.map(esc).join(", ")}</p>` : ""}
       ${op.url ? `<p><a href="${esc(op.url)}" target="_blank" rel="noopener">Aikataulut ja liput: ${esc(op.name)} ↗</a></p>` : ""}`;
   }
 
@@ -347,8 +372,16 @@
       <p class="note">${shown.length} linjaa${hidden ? `, lisäksi ${hidden} piilotettu suodattimilla` : ""}</p>
       <ul id="station-lines" style="list-style:none;padding:0;margin:6px 0 0">
         ${shown.map((l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
-            <span class="note"> · ${esc(l.types.join(", "))} · ${l.total ? l.total + " vuoroa" : "kausi"}</span></li>`).join("")}
+            <span class="note"> · ${esc(metaLine(l))} · ${l.total ? l.total + " vuoroa" : "kausi"}</span></li>`).join("")}
       </ul>`;
+  }
+
+  function stopList(l, color) {
+    const list = (stops) => `<ol style="--c:${esc(color)}">${stops.map((s) => `<li>${stationLink(s)}</li>`).join("")}</ol>`;
+    if (l.stops.length <= 25) return list(l.stops);
+    // Pitkillä bussilinjoilla näytetään ensin vain pääpysäkit.
+    const major = l.stops.filter((s, i) => i === 0 || i === l.stops.length - 1 || state.data.hubs.has(s));
+    return `${list(major)}<details><summary class="note">Pääpysäkit yllä. Näytä kaikki ${l.stops.length} pysäkkiä</summary>${list(l.stops)}</details>`;
   }
 
   function stationLink(id) {
@@ -371,7 +404,7 @@
     const items = data.sources.map((s) => {
       const op = data.operators[s.id];
       const valid = s.validFrom ? ` (voimassa ${esc(fmtYmd(s.validFrom))}–${esc(fmtYmd(s.validTo))})` : "";
-      return `<p>${esc(op ? op.name : s.id)}: ${esc(s.attribution)}${valid}</p>`;
+      return `<p>${esc(s.name || (op ? op.name : s.id))}: ${esc(s.attribution)}${valid}</p>`;
     });
     $("sources").innerHTML = `<p><strong>Lähteet</strong></p>${items.join("")}
       <p>Vuoromäärät viitepäivältä ${esc(fmtDate(data.refDate))}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
