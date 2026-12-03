@@ -24,7 +24,7 @@ siksi selaimessa pituuden (tietä pitkin) ja pysäkkitiheyden perusteella:
 
 | Ryhmä | Ehto (oletus) | Esimerkkejä |
 |---|---|---|
-| Kaukobussit | vähintään 150 km **tai** enintään 0,4 pysäkkiä/km ja alkaa tai päättyy isoon kaupunkiin (`big_cities`) | OnniBus, FlixBus, Rovaniemi–Ivalo |
+| Kaukobussit | vähintään 150 km **tai** enintään 0,4 pysäkkiä/km, vähintään 70 km ja alkaa tai päättyy isoon kaupunkiin (`big_cities`) | OnniBus, FlixBus, Rovaniemi–Ivalo |
 | Seutubussit | muut, vähintään 40 km | Jyväskylä–Keuruu, Kajaani–Kuhmo |
 | Lyhyet bussilinjat | alle 40 km (oletuksena piilossa) | Mänttä–Keuruu |
 
@@ -62,8 +62,8 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 - Lähiliikenne: jokainen alue on oma tiedostonsa (`data/local/<alue>.json`), joka ladataan
   vasta, kun Lähiliikenne on valittu ja kartta on zoomattu alueen kohdalle. Raitiovaunut,
   metro ja lautat omilla väreillään; pysäkit näkyvät vasta läheltä.
-- Oletusnäkymän listassa valitun päivän suosituimmat yhteysvälit (paikkakuntaparit, yli 30 km
-  välein; lähijunat ja lähiliikenne eivät ole mukana). Napsautus näyttää välin linjat.
+- Oletusnäkymän listassa valitun päivän suosituimmat yhteysvälit (paikkakuntaparit, yli 60 km
+  välein; vain kaukojunat, taajamajunat ja kaukobussit). Napsautus näyttää välin linjat.
 - Esc sulkee valitun linjan tai aseman
 - Päivävalitsin: lähtöajat ja vuoromäärät valitulle päivälle noin vuodeksi eteenpäin.
   Linja näkyy, jos se liikennöi valitun kalenteriviikon (ma–su) aikana.

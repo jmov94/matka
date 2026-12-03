@@ -1,8 +1,9 @@
 {
   "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py. Kunkin syötteen 'operators'-listasta valitaan ensimmäinen, jonka 'agencies' sisältää reitin GTFS-liikennöitsijän ('*' = kaikki loput). 'min_km' = linjan vähimmäispituus pysäkkien kautta mitattuna. 'show_agency' = näytä alkuperäinen GTFS-liikennöitsijä linjalla ja suodattimessa.",
   "classification": {
-    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pituus vähintään long_km TAI pysäkkitiheys enintään express_density pysäkkiä/km ja linja alkaa tai päättyy isoon kaupunkiin (big_cities). Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = lyhyet bussilinjat. 'agency_groups' lukitsee GTFS-liikennöitsijän kaikki linjat tiettyyn ryhmään rajoista riippumatta (Kaukobussit, Seutubussit tai Lyhyet bussilinjat).",
+    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pituus vähintään long_km TAI pysäkkitiheys enintään express_density pysäkkiä/km, pituus vähintään express_min_km ja linja alkaa tai päättyy isoon kaupunkiin (big_cities). Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = lyhyet bussilinjat. 'agency_groups' lukitsee GTFS-liikennöitsijän kaikki linjat tiettyyn ryhmään rajoista riippumatta (Kaukobussit, Seutubussit tai Lyhyet bussilinjat).",
     "express_density": 0.4,
+    "express_min_km": 70,
     "long_km": 150,
     "regional_km": 40,
     "_big_cities": "Alle long_km-mittainen harvapysäkkinen linja on kaukobussi vain, jos se alkaa tai päättyy johonkin näistä (muuten seutubussi). Estää esim. Sievi–Isokoski-tyyppisten maaseutulinjojen päätymisen kaukobusseiksi.",

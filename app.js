@@ -206,7 +206,7 @@
     if (l.mode !== "bus") return l.baseGroup;
     if (l.fixed_group) return l.fixed_group; // feeds.json: classification.agency_groups
     const c = state.limits;
-    if (l.km >= c.long_km || (l.density <= c.express_density && endsInBigCity(l))) return "Kaukobussit";
+    if (l.km >= c.long_km || (l.density <= c.express_density && l.km >= c.express_min_km && endsInBigCity(l))) return "Kaukobussit";
     if (l.km >= c.regional_km) return "Seutubussit";
     return "Lyhyet bussilinjat";
   }
@@ -221,8 +221,8 @@
     return [l.stops[0], l.stops[l.stops.length - 1]].some((id) => bigCities.has(stations[id].place));
   }
 
-    function loadLimits() {
-    const defaults = { express_density: 0.4, long_km: 150, regional_km: 40 };
+  function loadLimits() {
+    const defaults = { express_density: 0.4, express_min_km: 70, long_km: 150, regional_km: 40 };
     for (const k of Object.keys(defaults)) {
       if (typeof state.data.classification?.[k] === "number") defaults[k] = state.data.classification[k];
     }
@@ -235,7 +235,9 @@
 
   const LIMIT_FIELDS = [
     { key: "express_density", label: "Pikavuoro: enintään", unit: "pysäkkiä/km", min: 0.05, max: 1.5, step: 0.05,
-      help: "Linja, jolla on näin harvassa pysäkkejä, on kaukobussi pituudesta riippumatta." },
+      help: "Linja, jolla on näin harvassa pysäkkejä, on kaukobussi, jos se on riittävän pitkä ja alkaa tai päättyy isoon kaupunkiin." },
+    { key: "express_min_km", label: "Pikavuoro: vähintään", unit: "km", min: 30, max: 150, step: 5,
+      help: "Lyhyemmät harvapysäkkiset linjat (esim. Helsinki–Porvoo) ovat seutubusseja." },
     { key: "long_km", label: "Pitkä linja: vähintään", unit: "km", min: 50, max: 400, step: 10,
       help: "Näin pitkä linja on kaukobussi, vaikka se pysähtyisi usein (esim. Lapin linjat)." },
     { key: "regional_km", label: "Seutulinja: vähintään", unit: "km", min: 30, max: 150, step: 5,
@@ -676,16 +678,17 @@
     list.innerHTML = html || `<li class="empty">Ei osumia.</li>`;
   }
 
-  // Yhteysväli = kahden eri paikkakunnan pääpysäkit (tai päätepysäkit) samalla linjalla, yli 30 km välein.
-  // Vuorot lasketaan linjan päivän vuoromäärästä (molemmat suunnat). Lähijunat, lähiliikenne ja
-  // lennot (ei vuoromääriä) eivät ole mukana, jotta kaukoliikenteen välit nousevat esiin.
-  const PAIR_MIN_KM = 30;
+  // Yhteysväli = kahden eri paikkakunnan pääpysäkit (tai päätepysäkit) samalla linjalla, yli 60 km välein.
+  // Vuorot lasketaan linjan päivän vuoromäärästä (molemmat suunnat). Mukana vain kaukoliikenne
+  // (kaukojunat, taajamajunat, kaukobussit), jotta seutu- ja lähiliikenne ei peitä kaukoyhteyksiä.
+  const PAIR_MIN_KM = 60;
+  const PAIR_GROUPS = new Set(["Kaukojunat", "Taajamajunat", "Kaukobussit"]);
   const PAIR_MERGE_KM = 20;
   function topPairs(visible, limit = 25) {
     const { stations } = state.data;
     const pairs = new Map();
     for (const l of visible) {
-      if (!l.total || l.mode === "local" || l.mode === "air" || l.group === "Lähijunat") continue;
+      if (!l.total || !PAIR_GROUPS.has(l.group)) continue;
       const stops = [];
       const seen = new Set();
       for (const id of l.stops) {
