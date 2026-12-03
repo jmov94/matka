@@ -49,8 +49,12 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
   vain valitun); kausilinjat voi näyttää tai piilottaa. Lisäasetuksissa yksittäisten
   yhtiöiden valinta ja bussien luokittelurajat. Mobiilissa suodattimet ovat oletuksena kiinni.
 - Esc sulkee valitun linjan tai aseman
-- Linjanäkymä: pysähdykset, lähtöajat molempiin suuntiin viitepäivänä, junanumerot,
-  liikennöintijakso
+- Päivävalitsin: lähtöajat ja vuoromäärät valitulle päivälle noin vuodeksi eteenpäin.
+  Linja näkyy, jos se liikennöi valitun kalenteriviikon (ma–su) aikana.
+- Linjanäkymä: pysähdykset, viikon päivät vuoromäärineen, lähtöajat molempiin suuntiin,
+  junanumerot, aikataulutiedon voimassaolo
+- Kun linjan julkaistut aikataulut loppuvat (liikennöitsijät julkaisevat ne kausi
+  kerrallaan), näytetään viimeisimmän julkaistun viikon vuorot arviona ja varoitus
 - Asemanäkymä: kaikki asemalla pysähtyvät linjat
 - Valinta tallentuu osoitteeseen (`#line=…` / `#station=…`), joten näkymän voi jakaa linkkinä
 
@@ -70,11 +74,25 @@ yksittäiset vuorot linjoiksi ja kirjoittaa tuloksen `data/routes.json`-tiedosto
 Vain Pythonin vakiokirjasto tarvitaan.
 
 - `--offline` käyttää aiemmin ladattuja tiedostoja `.cache/`-hakemistosta
-- `--date YYYY-MM-DD` valitsee viitepäivän (oletus: rakennuspäivä). Viitepäivästä
-  alkava viikko ratkaisee, mitkä linjat ovat liikenteessä: linja, joka ajaa vaikkapa vain
-  maanantaisin ja torstaisin, näkyy normaalisti, ja sen lähtöajat näytetään viikon
-  ensimmäiseltä liikennöintipäivältä. Viikon aikana liikennöimättömät linjat ovat
-  kausilinjoja (oletuksena piilossa).
+- `--date YYYY-MM-DD` aikaikkunan alku (oletus: kuluvan viikon maanantai, sunnuntaina
+  ajettaessa alkavan viikon maanantai)
+- `--weeks N` aikaikkunan enimmäispituus viikkoina (oletus 52). Ikkuna päättyy viikkoon,
+  jolle viimeksi on julkaistu vuoroja.
+
+Linjalle tallennetaan sen erilaiset aikataulut (`tt`) kerran ja päiväkohtainen kalenteri
+(`cal`, merkki per päivä: `.` = ei vuoroja, muuten aikataulun indeksi), joten koko vuoden
+data on vain noin 5 % suurempi kuin yhden päivän. `open` merkitsee linjat, joille selain saa
+arvioida vuorot julkaistujen aikataulujen jälkeen; selvät kausilinjat (alkavat vasta
+myöhemmin tai liikennöivät alle 14 päivää) eivät saa sitä.
+
+### Automaattinen päivitys
+
+GitHub Actions (`.github/workflows/pages.yml`) rakentaa datan uudelleen ja julkaisee sivun
+joka sunnuntai-ilta sekä jokaisen pushin yhteydessä. Tuoretta dataa ei commitoida repoon.
+Tämä vaatii repon salaisuuden `DIGITRANSIT_API_KEY` (Settings → Secrets and variables →
+Actions); ilman sitä julkaistaan repoon tallennettu `data/routes.json`. GitHub keskeyttää
+ajastetut työnkulut, jos repossa ei ole ollut toimintaa 60 päivään; ne saa takaisin päälle
+Actions-välilehdeltä.
 - `--only vr` rakentaa vain valitut syötteet
 
 Datan siivous ja linjojen muodostus:
@@ -91,8 +109,9 @@ Datan siivous ja linjojen muodostus:
    reittien nimistä: päätepysäkit saavat reittinimen mukaisen paikkakunnan ja muut
    pysäkit lähimmän tunnetun pysäkin paikkakunnan (alle 12 km).
 5. Linjalle valitaan yleisin pysähdysjärjestys ja sen reittiviiva.
-6. Pois jätetään satunnaiset poikkeusvariantit (alle 14 liikennöintipäivää eikä liikennettä
-   viitepäivänä) ja liian lyhyet linjat (`min_km`, mitattuna pysäkkien kautta).
+6. Pois jätetään satunnaiset poikkeusvariantit ja kertaluonteiset vuorot (alle 14
+   liikennöintipäivää ja alle 3 päivää neljän ensimmäisen viikon aikana) ja liian lyhyet
+   linjat (`min_km`, mitattuna pysäkkien kautta).
 7. Pääpysäkit merkitään: pysäkki, jonka nimi on pelkkä paikkakunta tai paikkakunta +
    "las", "linja-autoasema", "matkakeskus" tai "MH" (esim. "Kaavi MH", "Iisalmi,
    linja-autoasema"). Paikkakunnat ovat tiedostossa `scripts/places.json` (kunnat ja

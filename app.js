@@ -70,7 +70,7 @@
       l.served = [...l.stops, ...l.extra];
       l.baseGroup = l.group;
       l.group = classify(l);
-      l.total = l.deps.fwd.length + l.deps.back.length;
+      l.last = l.period ? Math.min(dayIndex(l.period[1]), data.window.days - 1) : -1;
       l.search = norm([l.name, ...l.types, ...l.codes, l.agency || "", ...l.stops.map((s) => data.stations[s].n), data.operators[l.op].name].join(" "));
       for (const s of l.served) {
         if (!data.linesByStation.has(s)) data.linesByStation.set(s, []);
@@ -92,6 +92,9 @@
     for (const l of data.lines) if (!GROUP_ORDER.includes(l.group)) state.groups.add(l.group);
     state.defaultGroups = new Set(state.groups);
 
+    state.dayIdx = clampDay(dayIndex(todayIso()));
+    computeDay();
+    buildDayBar();
     buildFilters();
     drawLines();
     drawStations();
@@ -210,7 +213,6 @@
     buildAgencyList();
     if (hasBus) buildLimitControls();
     else $("limits").hidden = true;
-    $("seasonal-label").textContent = `Näytä myös linjat, jotka eivät liikennöi ${weekRange()}`;
     // Mobiilissa suodattimet ovat oletuksena kiinni, jotta linjalista mahtuu näkyviin.
     if (matchMedia("(max-width: 760px)").matches) $("filters").open = false;
 
@@ -330,7 +332,7 @@
   function isVisible(l) {
     if (!state.ops.has(l.op) || !state.groups.has(l.group)) return false;
     if (l.agency && state.hiddenAgencies.has(l.agency)) return false;
-    if (state.onlyRunning && !l.week.length) return false; // ei liikennettä viitepäivän viikolla
+    if (state.onlyRunning && !l.weekDays.length) return false; // ei liikennettä valitulla viikolla
     return true;
   }
 
@@ -474,15 +476,24 @@
   function lineItem(l) {
     const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
     const color = lineColor(l);
-    const count = l.total
-      ? (l.depDate ? `<span title="Ei vuoroja ${esc(dayLabel(state.data.refDate))}">${l.total} vuoroa ${esc(WEEKDAYS[(isoDate(l.depDate).getDay() + 6) % 7])}</span>` : `${l.total} vuoroa`)
-      : `<span title="Ei liikennettä ${esc(weekRange())}">kausi</span>`;
     return `<li data-line="${esc(l.id)}">
         <span class="swatch ${st.dashArray ? "dashed" : ""} ${l.mode === "rail" ? "rail" : ""}" style="color:${esc(color)}"></span>
         <span class="name">${esc(l.name)}</span>
-        <span class="count">${count}</span>
+        <span class="count">${dayCount(l)}</span>
         <span class="meta">${esc(metaLine(l))} · ${l.stops.length} pysähdystä</span>
       </li>`;
+  }
+
+  // Valitun päivän vuoromäärä listaan: "4 vuoroa", arvio "≈ 4 vuoroa", tai liikennöintipäivät.
+  function dayCount(l) {
+    const day = dayLabel(state.dayIdx);
+    if (l.total) {
+      return l.today.est
+        ? `<span class="est" title="Arvio: aikataulut julkaistu ${esc(fmtDate(l.period[1]))} asti">≈ ${l.total} vuoroa</span>`
+        : `${l.total} vuoroa`;
+    }
+    if (l.weekDays.length) return `<span title="Ei vuoroja ${esc(day)}">${esc(weekText(l))}</span>`;
+    return `<span title="Ei liikennettä viikolla ${esc(weekRange())}">kausi</span>`;
   }
 
   function metaLine(l) {
@@ -551,27 +562,98 @@
     return `${d}.${m}.${y}`;
   }
 
-  // Python weekday(): 0 = maanantai
+  // ---------------------------------------------------------------- days
+  // Data kattaa aikaikkunan (window.start = maanantai, window.days päivää). Linjalla on
+  // erilaiset aikataulut (tt: [[menosuunta], [paluusuunta]]) ja päiväkohtainen kalenteri
+  // (cal: merkkijono, "." = ei vuoroja, muuten tt-indeksi).
+
   const WEEKDAYS = ["ma", "ti", "ke", "to", "pe", "la", "su"];
+  const CAL_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const DAY_MS = 864e5;
   const isoDate = (iso) => new Date(`${iso}T12:00:00`);
-  const dayLabel = (iso) => {
-    const d = isoDate(iso);
-    return `${WEEKDAYS[(d.getDay() + 6) % 7]} ${d.getDate()}.${d.getMonth() + 1}.`;
+  const pad = (n) => String(n).padStart(2, "0");
+  const toIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayIso = () => toIso(new Date());
+  const dayIndex = (iso) => Math.round((isoDate(iso) - isoDate(state.data.window.start)) / DAY_MS);
+  const dayIso = (i) => toIso(new Date(isoDate(state.data.window.start).getTime() + i * DAY_MS));
+  const clampDay = (i) => Math.max(0, Math.min(state.data.window.days - 1, i));
+  const dayLabel = (i) => {
+    const d = isoDate(dayIso(i));
+    return `${WEEKDAYS[i % 7]} ${d.getDate()}.${d.getMonth() + 1}.`;
   };
 
-  // Viitepäivästä alkava viikko, esim. "3.–9.12.2026"
+  function calAt(l, i) {
+    const c = l.cal[i];
+    if (typeof c === "number") return c;
+    return c === undefined || c === "." ? -1 : CAL_CHARS.indexOf(c);
+  }
+
+  // Päivän aikataulu. Kun linjan aikataulutieto on loppunut (open), käytetään viimeisimmän
+  // julkaistun viikon samaa viikonpäivää ja merkitään tulos arvioksi.
+  function ttAt(l, i) {
+    if (l.open && l.last >= 0 && i > l.last) {
+      const j = l.last - (((l.last - i) % 7) + 7) % 7;
+      const k = calAt(l, j);
+      return { tt: k >= 0 ? l.tt[k] : null, est: true };
+    }
+    const k = calAt(l, i);
+    return { tt: k >= 0 ? l.tt[k] : null, est: false };
+  }
+
+  function computeDay() {
+    const i = state.dayIdx;
+    const monday = i - (i % 7); // ikkuna alkaa maanantaista
+    for (const l of state.data.lines) {
+      l.today = ttAt(l, i);
+      l.total = l.today.tt ? l.today.tt[0].length + l.today.tt[1].length : 0;
+      l.weekDays = [];
+      for (let k = 0; k < 7; k++) if (ttAt(l, monday + k).tt) l.weekDays.push(k);
+    }
+  }
+
+  function setDay(i) {
+    state.dayIdx = clampDay(i);
+    computeDay();
+    syncDayBar();
+    writeHash();
+    refresh();
+  }
+
+  function buildDayBar() {
+    const { window: w } = state.data;
+    const input = $("day");
+    input.min = w.start;
+    input.max = dayIso(w.days - 1);
+    input.addEventListener("change", () => input.value && setDay(dayIndex(input.value)));
+    $("day-prev").addEventListener("click", () => setDay(state.dayIdx - 1));
+    $("day-next").addEventListener("click", () => setDay(state.dayIdx + 1));
+    $("day-today").addEventListener("click", () => setDay(dayIndex(todayIso())));
+    syncDayBar();
+  }
+
+  function syncDayBar() {
+    const i = state.dayIdx;
+    $("day").value = dayIso(i);
+    $("day-name").textContent = WEEKDAYS[i % 7];
+    $("day-prev").disabled = i <= 0;
+    $("day-next").disabled = i >= state.data.window.days - 1;
+    $("day-today").hidden = i === clampDay(dayIndex(todayIso()));
+    $("seasonal-label").textContent = `Näytä myös linjat, jotka eivät liikennöi viikolla ${weekRange()}`;
+  }
+
+  // Valitun päivän kalenteriviikko (ma–su), esim. "7.–13.12.2026"
   function weekRange() {
-    const a = isoDate(state.data.refDate);
-    const b = new Date(a);
-    b.setDate(a.getDate() + 6);
+    const mon = state.dayIdx - (state.dayIdx % 7);
+    const a = isoDate(dayIso(mon));
+    const b = isoDate(dayIso(mon + 6));
     const start = a.getMonth() === b.getMonth() ? `${a.getDate()}.` : `${a.getDate()}.${a.getMonth() + 1}.`;
     return `${start}–${b.getDate()}.${b.getMonth() + 1}.${b.getFullYear()}`;
   }
 
-  // Viikonpäivät viitepäivän järjestyksessä: "ma, to, pe" tai "joka päivä"
+  // Valitun viikon liikennöintipäivät: "ma, to, pe" tai "joka päivä"
   function weekText(l) {
-    if (l.week.length === 7) return "joka päivä";
-    return [...l.week].sort((a, b) => a - b).map((d) => WEEKDAYS[d]).join(", ");
+    if (l.weekDays.length === 7) return "joka päivä";
+    return l.weekDays.map((d) => WEEKDAYS[d]).join(", ");
   }
 
   function lineDetail(l) {
@@ -581,18 +663,29 @@
     const color = lineColor(l);
     const first = data.stations[l.stops[0]].n;
     const last = data.stations[l.stops[l.stops.length - 1]].n;
-    const depDay = dayLabel(l.depDate || data.refDate);
-    const dirs = [
-      [`${first} → ${last}`, l.deps.fwd],
-      [`${last} → ${first}`, l.deps.back],
-    ];
-    const deps = l.total
-      ? dirs.map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
-      : `<p class="note">Ei vuoroja viikolla ${esc(weekRange())}.</p>`;
-    const week = l.week.length ? `Viikolla ${esc(weekRange())}: ${esc(weekText(l))}. ` : "";
-    const period = l.period ? `<p class="note">${week}Liikennöi ${l.days} päivänä välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
+    const i = state.dayIdx;
+    const { tt, est } = l.today;
+    const deps = tt
+      ? [[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]]
+        .map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
+      : `<p class="note">Ei vuoroja ${esc(dayLabel(i))}${l.weekDays.length ? `; tällä viikolla ${esc(weekText(l))}` : ""}.</p>`;
+    const estNote = est
+      ? `<p class="warn">Aikataulut on julkaistu ${esc(fmtDate(l.period[1]))} asti. Vuorot ovat arvio viimeisimmän julkaistun viikon perusteella; tarkista ne liikennöitsijältä.</p>`
+      : "";
+    const period = l.period ? `<p class="note">Aikataulutieto: ${l.days} liikennöintipäivää välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
+    // Valitun viikon päivät: napsauttamalla vaihtaa päivää
+    const monday = i - (i % 7);
+    const weekStrip = `<div class="week-strip" role="group" aria-label="Viikonpäivä">${[0, 1, 2, 3, 4, 5, 6].map((k) => {
+      const j = monday + k;
+      const d = ttAt(l, j);
+      const n = d.tt ? d.tt[0].length + d.tt[1].length : 0;
+      const out = j < 0 || j >= state.data.window.days;
+      return `<button type="button" data-day="${j}" ${j === i ? 'aria-current="date"' : ""} ${out ? "disabled" : ""}
+        class="${n ? "" : "none"} ${d.est && n ? "est" : ""}" title="${esc(dayLabel(j))}${d.est ? " (arvio)" : ""}"><span>${WEEKDAYS[k]} ${out ? "" : isoDate(dayIso(j)).getDate() + "."}</span><b>${n || "–"}</b></button>`;
+    }).join("")}</div>`;
     const extra = l.extra;
-    const extraLinks = extra.map((s) => stationLink(s)).join(", ");
+    // Tekstinä rivittyvät linkit (painikkeet rivittyisivät lohkoina ja pilkut jäisivät irralleen)
+    const extraLinks = extra.map((s) => `<a class="linklike" href="#station=${encodeURIComponent(s)}" data-station="${esc(s)}">${esc(data.stations[s]?.n || s)}</a>`).join(", ");
     const extraHtml = !extra.length ? ""
       : extra.length <= 10 ? `<p class="note">Osa vuoroista pysähtyy myös: ${extraLinks}</p>`
       : `<details><summary class="note">Osa vuoroista pysähtyy myös ${extra.length} muulla pysäkillä</summary>
@@ -606,7 +699,9 @@
         ${l.types.filter((t) => t !== op.name).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
         <span class="tag">${esc(l.group)}</span>
       </div>
-      <h2>Lähdöt lähtöasemalta ${esc(depDay)}</h2>
+      <h2>Lähdöt lähtöasemalta, viikko ${esc(weekRange())}</h2>
+      ${weekStrip}
+      ${estNote}
       ${deps}
       ${period}
       <h2>Pysäkit (tavallisin vuoro, ${l.stops.length})</h2>
@@ -620,7 +715,8 @@
     const { data } = state;
     const s = data.stations[id];
     if (!s) return "";
-    const lines = (data.linesByStation.get(id) || []).slice().sort((a, b) => b.total - a.total);
+    const lines = (data.linesByStation.get(id) || []).slice()
+      .sort((a, b) => b.total - a.total || b.weekDays.length - a.weekDays.length);
     const shown = lines.filter(isVisible);
     const hidden = lines.length - shown.length;
     return `<button class="close" aria-label="Sulje" data-close>×</button>
@@ -628,7 +724,7 @@
       <p class="note">${shown.length} linjaa${hidden ? `, lisäksi ${hidden} piilotettu suodattimilla` : ""}</p>
       <ul id="station-lines" style="list-style:none;padding:0;margin:6px 0 0">
         ${shown.map((l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
-            <span class="note"> · ${esc(metaLine(l))} · ${l.week.length ? esc(weekText(l)) : "kausi"}</span></li>`).join("")}
+            <span class="note"> · ${esc(metaLine(l))} · ${dayCount(l)}</span></li>`).join("")}
       </ul>`;
   }
 
@@ -648,11 +744,13 @@
   }
 
   $("detail").addEventListener("click", (e) => {
-    const t = e.target.closest("button");
+    const t = e.target.closest("button, a[data-station]");
     if (!t) return;
+    if (t.tagName === "A") e.preventDefault();
     if (t.hasAttribute("data-close")) select(null);
     else if (t.dataset.line) select({ type: "line", id: t.dataset.line }, true);
     else if (t.dataset.station) select({ type: "station", id: t.dataset.station }, true);
+    else if (t.dataset.day) setDay(Number(t.dataset.day));
   });
 
   document.addEventListener("keydown", (e) => {
@@ -671,7 +769,7 @@
       return `<p>${esc(s.name || (op ? op.name : s.id))}: ${esc(s.attribution)}${valid}</p>`;
     });
     $("sources").innerHTML = `<p><strong>Lähteet</strong></p>${items.join("")}
-      <p>Vuorot viikolta ${esc(weekRange())}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
+      <p>Aikataulut ${esc(fmtDate(data.window.start))}–${esc(fmtDate(dayIso(data.window.days - 1)))}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
   }
 
   function fmtYmd(s) {
@@ -680,17 +778,29 @@
 
   // ---------------------------------------------------------------- hash
 
+  // Osoite: #line=ID tai #station=ID, valinnaisesti &day=YYYY-MM-DD (jos muu kuin tämä päivä)
   function writeHash() {
     const sel = state.selected;
-    const h = sel ? `#${sel.type}=${encodeURIComponent(sel.id)}` : "";
+    const parts = [];
+    if (sel) parts.push(`${sel.type}=${encodeURIComponent(sel.id)}`);
+    if (state.data && state.dayIdx !== clampDay(dayIndex(todayIso()))) parts.push(`day=${dayIso(state.dayIdx)}`);
+    const h = parts.length ? `#${parts.join("&")}` : "";
     if (location.hash !== h) history.replaceState(null, "", h || location.pathname + location.search);
   }
 
   function readHash() {
-    const m = location.hash.match(/^#(line|station)=(.+)$/);
-    if (!m) return;
-    const id = decodeURIComponent(m[2]);
-    const ok = m[1] === "line" ? state.data.lineById.has(id) : id in state.data.stations;
-    if (ok) setTimeout(() => select({ type: m[1], id }, true), 0);
+    const params = new URLSearchParams(location.hash.slice(1));
+    const day = params.get("day");
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      state.dayIdx = clampDay(dayIndex(day));
+      computeDay();
+      syncDayBar();
+    }
+    for (const type of ["line", "station"]) {
+      const id = params.get(type);
+      if (!id) continue;
+      const ok = type === "line" ? state.data.lineById.has(id) : id in state.data.stations;
+      if (ok) setTimeout(() => select({ type, id }, true), 0);
+    }
   }
 })();

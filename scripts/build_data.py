@@ -6,12 +6,13 @@ Jokaisesta scripts/feeds.json -tiedoston syötteestä:
   * yhdistetään yksittäiset vuorot "linjoiksi" (sama liikennöitsijä, sama
     junaryhmä ja samat päätepysäkit suunnasta riippumatta),
   * valitaan linjalle edustava pysähdysjärjestys ja reittiviiva (shape),
-  * lasketaan vuoromäärät valittuna päivänä.
+  * tallennetaan lähtöajat jokaiselle aikaikkunan päivälle (oletus 4 viikkoa
+    maanantaista alkaen; erilaiset aikataulut vain kerran).
 
 Käyttö:
   python3 scripts/build_data.py                # lataa syötteet ja rakentaa
   python3 scripts/build_data.py --offline      # käytä vain .cache/-kopioita
-  python3 scripts/build_data.py --date 2026-12-09
+  python3 scripts/build_data.py --date 2026-12-07 --weeks 4
 
 Vain Pythonin vakiokirjasto, ei riippuvuuksia.
 """
@@ -249,13 +250,12 @@ def resolve_operator(feed: dict, agency: str) -> dict | None:
     return None
 
 
-def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
+def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
+    """Rakentaa syötteen linjat. Aikataulut tallennetaan päiville start ... start + n_days - 1."""
     fid = feed["id"]
     zf = zipfile.ZipFile(zip_path)
-
+    window = [start + dt.timedelta(days=i) for i in range(n_days)]
     feed_info = next(read_csv(zf, "feed_info.txt"), {}) or {}
-    if ref_date is None:
-        ref_date = default_ref_date(feed_info)
 
     agencies = {r["agency_id"]: r["agency_name"] for r in read_csv(zf, "agency.txt")}
     route_types = set(feed.get("route_types") or [])
@@ -405,11 +405,9 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
         run_days = set()
         for t in ln["tids"]:
             run_days |= svc_days.get(trips[t]["service"], set())
-        # Viitepäivän viikko: moni linja ajaa vain tiettyinä viikonpäivinä (esim. ma ja to),
-        # joten viitepäivän lisäksi katsotaan seuraavat kuusi päivää.
-        week_days = sorted(d for d in run_days if ref_date <= d < ref_date + dt.timedelta(days=7))
-        dep_date = ref_date if ref_date in run_days else (week_days[0] if week_days else None)
-        if ref_date not in run_days and len(run_days) < min_days:
+        # Harvinainen linja (esim. konserttibussi tai ratatöiden poikkeusvariantti) jätetään pois,
+        # ellei se liikennöi aikaikkunassa toistuvasti.
+        if len(run_days) < min_days and sum(d in run_days for d in window[:28]) < feed.get("min_window_days", 3):
             continue  # satunnainen poikkeusvariantti (ratatyöt tms.)
         seq = ln["seq"]
         if ln["shape"] and shapes.get(ln["shape"]):
@@ -435,7 +433,7 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
         cats = Counter()
         names = set()
         agencies_used = Counter()
-        deps = {"fwd": [], "back": []}
+        dep_trips = []  # (lähtöminuutti, suunta, liikennöintipäivät)
         for t in ln["tids"]:
             trip = trips[t]
             served.update(s for _, s, _ in trip["stops"])
@@ -444,12 +442,21 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             if trip["name"]:
                 names.add(trip["name"])
             agencies_used[trip["route"]["agency"]] += 1
-            if dep_date and dep_date in svc_days.get(trip["service"], ()):
-                start = stations[trip["stops"][0][1]]
-                direction = ("fwd" if haversine_km(start, stations[first]) <= haversine_km(start, stations[last])
-                             else "back")
-                deps[direction].append(to_minutes(trip["stops"][0][2]))
+            origin = stations[trip["stops"][0][1]]
+            direction = 0 if haversine_km(origin, stations[first]) <= haversine_km(origin, stations[last]) else 1
+            dep_trips.append((to_minutes(trip["stops"][0][2]), direction, svc_days.get(trip["service"], set())))
         used_stations.update(served)
+
+        # Aikataulut päivittäin. Eri aikataulut tallennetaan kerran ("tt"), ja "cal" kertoo
+        # kunkin päivän aikataulun indeksin (-1 = ei vuoroja). Useimmat päivät toistuvat.
+        timetables, cal = {}, []
+        for day in window:
+            tt = ([], [])
+            for minute, direction, days in dep_trips:
+                if day in days:
+                    tt[direction].append(minute)
+            key = (tuple(sorted(tt[0])), tuple(sorted(tt[1])))
+            cal.append(timetables.setdefault(key, len(timetables)) if tt[0] or tt[1] else -1)
 
         op = ln["op"]
         line = {
@@ -462,16 +469,19 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             "stops": [f"{fid}:{s}" for s in seq],
             "extra": sorted(f"{fid}:{s}" for s in served - set(seq)),
             "shape": [list(p) for p in pts],
-            "deps": {d: [fmt_minutes(m) for m in sorted(v)] for d, v in deps.items()},
+            "tt": [[[fmt_minutes(m) for m in d] for d in key] for key in timetables],
+            "cal": encode_cal(cal),
             "km": round(length_km),
             "density": round(len(seq) / length_km, 3) if length_km else 0,
             "days": len(run_days),
-            "week": [d.weekday() for d in week_days],
             "period": [min(run_days).isoformat(), max(run_days).isoformat()] if run_days else None,
             "codes": sorted(names, key=lambda n: (len(n), n)),
         }
-        if dep_date and dep_date != ref_date:
-            line["depDate"] = dep_date.isoformat()  # lähdöt ovat tältä päivältä, ei viitepäivältä
+        # Kun linjan aikataulutieto loppuu, selain näyttää viimeisimmän viikon vuorot arviona
+        # (liikennöitsijät julkaisevat aikataulut kausi kerrallaan). Ei kuitenkaan selville
+        # kausilinjoille: tulevaisuudessa alkaville (esim. kesälinjat) ja hyvin harvoin ajaville.
+        if run_days and len(run_days) >= min_days and min(run_days) < start + dt.timedelta(days=14):
+            line["open"] = True
         main_agency = agencies_used.most_common(1)[0][0]
         if op.get("show_agency"):
             line["agency"] = main_agency
@@ -496,7 +506,7 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
         "validTo": feed_info.get("feed_end_date", ""),
     }
     print(f"[{fid}] {len(out_lines)} linjaa, {len(out_stations)} asemaa/pysäkkiä", file=sys.stderr)
-    return out_lines, out_stations, source, ref_date
+    return out_lines, out_stations, source
 
 
 def add_via_names(lines: list[dict], stations: dict, fid: str) -> None:
@@ -552,15 +562,21 @@ def split_corridors(tids: list[str], trips: dict, threshold: float = 0.6) -> lis
     return [members for _, members in clusters]
 
 
-def default_ref_date(feed_info: dict) -> dt.date:
-    """Rakennuspäivä (tai syötteen alkupäivä, jos se on myöhemmin).
+CAL_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-    Viitepäivästä alkava viikko ratkaisee, mitkä linjat ovat liikenteessä; vuorot
-    näytetään viitepäivältä tai viikon ensimmäiseltä päivältä, jona linja liikennöi."""
-    day = dt.date.today()
-    if feed_info.get("feed_start_date"):
-        day = max(day, parse_date(feed_info["feed_start_date"]))
-    return day
+
+def encode_cal(cal: list[int]) -> str | list[int]:
+    """Päiväkohtaiset aikatauluindeksit merkkijonona ("." = ei vuoroja); harvinaisessa
+    tapauksessa, jossa erilaisia aikatauluja on yli 62, lista."""
+    if max(cal, default=-1) >= len(CAL_CHARS):
+        return cal
+    return "".join("." if i < 0 else CAL_CHARS[i] for i in cal)
+
+
+def default_start(today: dt.date) -> dt.date:
+    """Huomisen kalenteriviikon maanantai: sunnuntaina ajettaessa alkava viikko."""
+    tomorrow = today + dt.timedelta(days=1)
+    return tomorrow - dt.timedelta(days=tomorrow.weekday())
 
 
 def apply_overrides(result: dict) -> None:
@@ -584,24 +600,28 @@ def apply_overrides(result: dict) -> None:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true", help="käytä vain .cache/-hakemiston tiedostoja")
-    ap.add_argument("--date", help="viitepäivä vuoromäärille (YYYY-MM-DD)")
+    ap.add_argument("--date", help="aikatauluikkunan alku (YYYY-MM-DD, oletus: kuluvan tai sunnuntaina alkavan viikon maanantai)")
+    ap.add_argument("--weeks", type=int, default=52,
+                    help="montako viikkoa aikatauluja tallennetaan enintään (oletus 52; ikkuna lyhenee "
+                         "viimeiseen päivään, jolle on julkaistu vuoroja)")
     ap.add_argument("--only", nargs="*", help="rakenna vain nämä syötteet (id)")
     args = ap.parse_args()
 
     config = json.loads((ROOT / "scripts" / "feeds.json").read_text(encoding="utf-8"))
-    # Sama viitepäivä kaikille syötteille, jotta junien ja bussien vuorot ovat samalta viikolta.
-    ref_date = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
+    # Sama aikaikkuna kaikille syötteille. Ikkuna alkaa maanantaista, jotta sivu voi näyttää
+    # kokonaisia kalenteriviikkoja (ma–su).
+    start = dt.date.fromisoformat(args.date) if args.date else default_start(dt.date.today())
+    n_days = args.weeks * 7
 
     result = {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
               "classification": {k: v for k, v in config.get("classification", {}).items()
                                  if not k.startswith("_")},
-              "refDate": None, "sources": [], "operators": {}, "stations": {}, "lines": []}
+              "window": {"start": start.isoformat(), "days": n_days}, "sources": [], "operators": {}, "stations": {}, "lines": []}
     for feed in config["feeds"]:
         if args.only and feed["id"] not in args.only:
             continue
         zip_path = download(feed, args.offline)
-        lines, stations, source, used_date = build_feed(feed, zip_path, ref_date)
-        result["refDate"] = result["refDate"] or used_date.isoformat()
+        lines, stations, source = build_feed(feed, zip_path, start, n_days)
         for op in feed["operators"]:
             if any(l["op"] == op["id"] for l in lines):
                 result["operators"].setdefault(op["id"], {
@@ -610,6 +630,12 @@ def main():
         result["lines"].extend(lines)
         result["sources"].append(source)
 
+    # Lyhennetään ikkuna viimeiseen päivään, jolle jollain linjalla on vuoroja.
+    last = max((i for l in result["lines"] for i, c in enumerate(l["cal"]) if c not in (".", -1)), default=0)
+    days = (last // 7 + 1) * 7
+    result["window"]["days"] = min(days, n_days)
+    for line in result["lines"]:
+        line["cal"] = line["cal"][:result["window"]["days"]]
     agency_groups = config.get("classification", {}).get("agency_groups", {})
     for line in result["lines"]:
         agency = line.pop("_agency", None)

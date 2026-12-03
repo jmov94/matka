@@ -3,6 +3,9 @@ name: Julkaise GitHub Pagesiin
 on:
   push:
     branches: [claude/wizardly-hypatia-qyib1o]
+  # Aikataulut päivitetään sunnuntai-iltaisin alkavalle viikolle (17:43 UTC = 19:43 / 20:43 Suomen aikaa).
+  schedule:
+    - cron: "43 17 * * 0"
   workflow_dispatch:
 
 permissions:
@@ -22,6 +25,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+
+      # Tuore data rakennetaan julkaisussa, eikä sitä commitoida repoon. Ilman avainta
+      # (salaisuus DIGITRANSIT_API_KEY) julkaistaan repoon tallennettu data sellaisenaan.
+      - name: Rakenna aikataulut
+        env:
+          DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
+        run: |
+          if [ -n "$DIGITRANSIT_API_KEY" ]; then
+            python3 scripts/build_data.py
+          else
+            echo "::warning::DIGITRANSIT_API_KEY puuttuu, julkaistaan repon data/routes.json."
+          fi
 
       - name: Kokoa sivuston tiedostot
         run: |

@@ -17,6 +17,13 @@
 
     <div id="search-bar">
       <input id="search" type="search" placeholder="Hae paikkakuntaa, asemaa tai linjaa…" autocomplete="off" aria-label="Haku">
+      <div id="day-bar">
+        <button type="button" class="small" id="day-prev" aria-label="Edellinen päivä">‹</button>
+        <label><span id="day-name" class="day-name"></span>
+          <input type="date" id="day" aria-label="Päivä" required></label>
+        <button type="button" class="small" id="day-next" aria-label="Seuraava päivä">›</button>
+        <button type="button" class="linklike" id="day-today" hidden>Tänään</button>
+      </div>
     </div>
 
     <details id="filters" open>
