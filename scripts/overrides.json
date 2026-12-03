@@ -1,5 +1,5 @@
 {
-  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi. main_stops: pysäkit (id), jotka merkitään paikkakunnan pääpysäkiksi, kun nimisääntö ei tunnista keskustan pysäkkiä; avaimena id, arvona selite. no_main_kunnat: kunnat, joille ei haluta pääpysäkkiä (valintasivu ohittaa ne).",
+  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi. main_stops: pysäkit (id), jotka merkitään paikkakunnan pääpysäkiksi, kun nimisääntö ei tunnista keskustan pysäkkiä; avaimena id, arvona selite.",
   "stop_names": {
     "Turun linja-autoasema, Turku": "Turun linja-autoasema"
   },
@@ -58,21 +58,5 @@
     "matka:FSR:Quay:93132": "Vihti: Vihti kirkonkylä tienhaara (pitkän matkan linjojen pikapysäkki)",
     "matka:FSR:Quay:49404": "Laihia: Kunnantalo",
     "matka:FSR:Quay:54537": "Laihia: Potila (myös Seinäjoen linja)"
-  },
-  "no_main_kunnat": [
-    "Hattula",
-    "Ikaalinen",
-    "Järvenpää",
-    "Kauniainen",
-    "Kontiolahti",
-    "Muurame",
-    "Oripää",
-    "Pirkkala",
-    "Pyhäjärvi",
-    "Pöytyä",
-    "Rusko",
-    "Tammela",
-    "Ylöjärvi",
-    "Koski Tl"
-  ]
+  }
 }
