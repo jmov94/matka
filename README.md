@@ -4,9 +4,11 @@ Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
 
 - **VR**: kaukojunat (Pendolino, InterCity, yöjunat) ja taajamajunat
 - **OnniBus** ja **FlixBus**
-- **Muut bussiyhtiöt**: kaikki valtakunnallisen koonnin kuntien väliset bussilinjat,
-  joiden pituus on yli 30 km (Pohjolan Matka, Eskelisen Lapin Linjat, Savonlinja,
-  Matka-Kyllönen, Wiimax ym.)
+- **Eskelisen Lapin Linjat, Pohjolan Matka, Wiimax, Koiviston Auto ja Savonlinja**
+  omina liikennöitsijöinään
+- **Muut bussiyhtiöt**: kaikki muut valtakunnallisen koonnin kuntien väliset
+  bussilinjat, joiden pituus on yli 30 km (noin 90 yhtiötä). Yksittäisiä yhtiöitä voi
+  valita ja piilottaa suodattimen "Yhtiöt"-listasta.
 
 Paikallisliikenne (kaupunkien sisäiset linjat) lisätään myöhemmin.
 
@@ -26,6 +28,11 @@ Pikavuoro pysähtyy tyypillisesti 0,02–0,25 kertaa kilometrillä, seutuvuoro l
 joka kilometrillä. Käyttäjä voi säätää rajoja sivun suodattimista
 ("Bussien luokittelurajat"); valinnat tallentuvat selaimeen. Oletusrajat ovat
 `scripts/feeds.json`-tiedoston kohdassa `classification`.
+
+Kohdassa `classification.agency_groups` voi lukita yhtiön kaikki linjat tiettyyn
+ryhmään rajoista riippumatta. Näin on tehty esim. kaupunkien palvelu- ja
+lähiliikenteelle ja Ahvenanmaan satamabusseille, jotka harvan pysäkkivälinsä takia
+näyttäisivät muuten pikavuoroilta.
 
 Sivu on täysin staattinen (`index.html`, `app.js`, `style.css`, `data/routes.json`),
 joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.

@@ -1,10 +1,18 @@
 {
-  "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py. Kunkin syötteen 'operators'-listasta valitaan ensimmäinen, jonka 'agencies' sisältää reitin liikennöitsijän ('*' = kaikki loput). 'min_km' = linjan pysäkkien vähimmäisetäisyys lähtöpysäkistä, jolla linja lasketaan kaukoliikenteeksi.",
+  "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py. Kunkin syötteen 'operators'-listasta valitaan ensimmäinen, jonka 'agencies' sisältää reitin GTFS-liikennöitsijän ('*' = kaikki loput). 'min_km' = linjan vähimmäispituus pysäkkien kautta mitattuna. 'show_agency' = näytä alkuperäinen GTFS-liikennöitsijä linjalla ja suodattimessa.",
   "classification": {
-    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pysäkkitiheys enintään express_density pysäkkiä/km TAI pituus vähintään long_km. Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = paikallisliikenne (ei vielä datassa).",
+    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pysäkkitiheys enintään express_density pysäkkiä/km TAI pituus vähintään long_km. Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = lyhyet bussilinjat. 'agency_groups' lukitsee GTFS-liikennöitsijän kaikki linjat tiettyyn ryhmään rajoista riippumatta (Kaukobussit, Seutubussit tai Lyhyet bussilinjat).",
     "express_density": 0.4,
     "long_km": 150,
-    "regional_km": 40
+    "regional_km": 40,
+    "agency_groups": {
+      "Savonlinnan kaupunki - palveluliikenne": "Lyhyet bussilinjat",
+      "Savonlinnan kaupunki - lähiliikenne": "Lyhyet bussilinjat",
+      "Työmatkaliikenne Molkojärvi-Helppi-Kittilä": "Seutubussit",
+      "Meri-Lappi - seutu": "Seutubussit",
+      "AxBuss": "Lyhyet bussilinjat",
+      "Viking Line Buss": "Lyhyet bussilinjat"
+    }
   },
   "feeds": [
     {
@@ -43,6 +51,17 @@
           "agencies": ["OnniBus", "Onnibus.com Oy"], "group": "Kaukobussit", "type": "OnniBus", "min_km": 20 },
         { "id": "flixbus", "name": "FlixBus", "url": "https://www.flixbus.fi", "color": "#f26b1d",
           "agencies": ["FlixBus Finland Oy"], "group": "Kaukobussit", "type": "FlixBus", "min_km": 20 },
+        { "id": "eskelisen", "name": "Eskelisen Lapin Linjat", "url": "https://eskelisen.fi", "color": "#b5452a",
+          "agencies": ["Eskelisen Lapin Linjat", "J.M. Eskelisen Lapin Linjat Oy"], "group": "Kaukobussit", "min_km": 30 },
+        { "id": "pohjolanmatka", "name": "Pohjolan Matka", "url": "https://www.pohjolanmatka.fi", "color": "#00acc1",
+          "agencies": ["Pohjolan Matka", "Pohjolan Turistiauto Oy"], "group": "Kaukobussit", "min_km": 30 },
+        { "id": "wiimax", "name": "Wiimax", "url": "https://www.matkahuolto.fi", "color": "#7b3fa0",
+          "agencies": ["Wiimax Oy"], "group": "Kaukobussit", "min_km": 30 },
+        { "id": "koiviston", "name": "Koiviston Auto", "url": "https://www.koivistonauto.fi", "color": "#c79100",
+          "agencies": ["Koiviston Auto Länsi Oy", "Koiviston Auto Länsi, Länsi-Uusimaa", "Koiviston Auto Jyväskylä Oy",
+                       "Koiviston auto Porvoo Oy"], "group": "Kaukobussit", "min_km": 30, "show_agency": true },
+        { "id": "savonlinja", "name": "Savonlinja", "url": "https://www.savonlinja.fi", "color": "#455a64",
+          "agencies": ["Savonlinja Oy"], "group": "Kaukobussit", "min_km": 30 },
         { "id": "muut", "name": "Muut bussiyhtiöt", "url": "https://www.matkahuolto.fi", "color": "#3b6fd1",
           "agencies": "*", "group": "Kaukobussit", "type": "", "min_km": 30, "show_agency": true }
       ]

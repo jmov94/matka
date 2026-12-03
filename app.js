@@ -20,6 +20,7 @@
   const state = {
     data: null,
     ops: new Set(),
+    hiddenAgencies: new Set(), // yksittäiset yhtiöt, jotka käyttäjä on piilottanut
     groups: new Set(),
     onlyRunning: true,
     query: "",
@@ -99,6 +100,7 @@
   // muut vähintään seuturajan mittaiset seutubusseja ja loput lyhyitä linjoja.
   function classify(l) {
     if (l.mode !== "bus") return l.baseGroup;
+    if (l.fixed_group) return l.fixed_group; // feeds.json: classification.agency_groups
     const c = state.limits;
     if (l.density <= c.express_density || l.km >= c.long_km) return "Kaukobussit";
     if (l.km >= c.regional_km) return "Seutubussit";
@@ -106,7 +108,10 @@
   }
 
   function loadLimits() {
-    const defaults = { express_density: 0.4, long_km: 150, regional_km: 40, ...state.data.classification };
+    const defaults = { express_density: 0.4, long_km: 150, regional_km: 40 };
+    for (const k of Object.keys(defaults)) {
+      if (typeof state.data.classification?.[k] === "number") defaults[k] = state.data.classification[k];
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(CLASS_KEY) || "{}");
       for (const k of Object.keys(defaults)) if (typeof saved[k] === "number") defaults[k] = saved[k];
@@ -174,10 +179,29 @@
   function buildFilters() {
     const { data } = state;
     $("operator-filters").innerHTML = Object.values(data.operators)
-      .map((op) => `<label class="check"><input type="checkbox" data-op="${esc(op.id)}" checked>
+      .map((op) => {
+        const lines = data.lines.filter((l) => l.op === op.id);
+        return `<label class="check"><input type="checkbox" data-op="${esc(op.id)}" checked>
           <span class="swatch" style="color:${esc(op.color)}"></span>${esc(op.name)}
-          <span class="note">(${data.lines.filter((l) => l.op === op.id).length})</span></label>`)
+          <span class="note">(${lines.length})</span></label>${agencyFilter(op, lines)}`;
+      })
       .join("");
+    $("operator-filters").addEventListener("input", (e) => {
+      const box = e.target.closest(".agencies");
+      if (!box || !e.target.matches("[data-agency-search]")) return;
+      const q = norm(e.target.value.trim());
+      for (const li of box.querySelectorAll("li")) li.hidden = !norm(li.dataset.name).includes(q);
+    });
+    $("operator-filters").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-agency-all]");
+      if (!btn) return;
+      const show = btn.dataset.agencyAll === "1";
+      for (const cb of btn.closest(".agencies").querySelectorAll("li:not([hidden]) [data-agency]")) {
+        cb.checked = show;
+        show ? state.hiddenAgencies.delete(cb.dataset.agency) : state.hiddenAgencies.add(cb.dataset.agency);
+      }
+      refresh();
+    });
     const present = new Set(data.lines.map((l) => l.baseGroup));
     const hasBus = data.lines.some((l) => l.mode === "bus");
     const groups = [...GROUP_ORDER.filter((g) => present.has(g) || (hasBus && g.includes("bus"))),
@@ -197,6 +221,7 @@
     $("filters").addEventListener("change", (e) => {
       const t = e.target;
       if (t.dataset.op) t.checked ? state.ops.add(t.dataset.op) : state.ops.delete(t.dataset.op);
+      if (t.dataset.agency) t.checked ? state.hiddenAgencies.delete(t.dataset.agency) : state.hiddenAgencies.add(t.dataset.agency);
       if (t.dataset.group) t.checked ? state.groups.add(t.dataset.group) : state.groups.delete(t.dataset.group);
       if (t.id === "only-running") state.onlyRunning = t.checked;
       refresh();
@@ -207,8 +232,24 @@
     });
   }
 
+  // Liikennöitsijän alla oleva yhtiölista, jos linjoilla on useita alkuperäisiä yhtiöitä.
+  function agencyFilter(op, lines) {
+    const counts = new Map();
+    for (const l of lines) if (l.agency) counts.set(l.agency, (counts.get(l.agency) || 0) + 1);
+    if (counts.size < 2) return "";
+    const items = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fi"));
+    return `<details class="agencies"><summary class="note">Yhtiöt (${counts.size})</summary>
+      ${counts.size > 8 ? `<input type="search" data-agency-search placeholder="Hae yhtiötä…" aria-label="Hae yhtiötä">` : ""}
+      <div class="agency-buttons"><button type="button" class="small" data-agency-all="1">Kaikki</button>
+        <button type="button" class="small" data-agency-all="0">Ei mitään</button></div>
+      <ul>${items.map(([name, n]) => `<li data-name="${esc(name)}"><label class="check">
+        <input type="checkbox" data-agency="${esc(name)}" checked>${esc(name)} <span class="note">(${n})</span></label></li>`).join("")}</ul>
+    </details>`;
+  }
+
   function isVisible(l) {
     if (!state.ops.has(l.op) || !state.groups.has(l.group)) return false;
+    if (l.agency && state.hiddenAgencies.has(l.agency)) return false;
     if (state.onlyRunning && l.total === 0) return false;
     return true;
   }

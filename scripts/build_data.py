@@ -276,6 +276,8 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
         else:
             cat_info = {"name": op.get("type", ""), "group": op.get("group", "Muut")}
         long_name = CODE_PREFIX.sub("", (r.get("route_long_name") or "").strip())
+        # "Länsilinjat / Tampere" -> "Tampere" (liikennöitsijän nimi reittinimen osana)
+        long_name = re.sub(r"(^|(?<=-\s))[^/\-]+?\s/\s*", "", long_name)
         parts = tuple(p.strip() for p in re.split(r"\s+[-–]\s+|(?<=\w)-(?=[A-ZÅÄÖ])", long_name) if p.strip())
         routes[r["route_id"]] = {"op": op, "agency": agency, "cat": cat_info, "short": short, "parts": parts}
 
@@ -465,8 +467,10 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             "period": [min(run_days).isoformat(), max(run_days).isoformat()] if run_days else None,
             "codes": sorted(names, key=lambda n: (len(n), n)),
         }
+        main_agency = agencies_used.most_common(1)[0][0]
         if op.get("show_agency"):
-            line["agency"] = agencies_used.most_common(1)[0][0]
+            line["agency"] = main_agency
+        line["_agency"] = main_agency  # luokituspoikkeuksia varten, poistetaan ennen tallennusta
         out_lines.append(line)
 
     add_via_names(out_lines, stations, fid)
@@ -601,6 +605,11 @@ def main():
         result["lines"].extend(lines)
         result["sources"].append(source)
 
+    agency_groups = config.get("classification", {}).get("agency_groups", {})
+    for line in result["lines"]:
+        agency = line.pop("_agency", None)
+        if agency in agency_groups:
+            line["fixed_group"] = agency_groups[agency]
     apply_overrides(result)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

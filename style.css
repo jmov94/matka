@@ -115,3 +115,10 @@ legend { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; let
 .limit output { font-weight: 600; font-variant-numeric: tabular-nums; }
 button.small { font: inherit; font-size: 0.8rem; padding: 4px 10px; border: 1px solid #c9d1d8; border-radius: 6px; background: #fff; cursor: pointer; }
 button.small:hover { background: var(--hover); }
+
+.agencies { margin: 0 0 6px 26px; }
+.agencies summary { cursor: pointer; padding: 2px 0; }
+.agencies input[type="search"] { width: 100%; margin: 4px 0; padding: 5px 8px; border: 1px solid #c9d1d8; border-radius: 6px; font-size: 0.85rem; }
+.agencies ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.agencies .check { font-size: 0.83rem; padding: 1px 0; }
+.agency-buttons { display: flex; gap: 6px; margin: 4px 0; }
