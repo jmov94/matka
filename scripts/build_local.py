@@ -221,6 +221,10 @@ def main():
         (OUT / f"{area['id']}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         meta["kb"] = (OUT / f"{area['id']}.json").stat().st_size // 1024
         areas.append(meta)
+    # build_data.py kirjoittaa kuntien sisäiset lyhyet linjat (muut kunnat) omaksi alueekseen.
+    extra = OUT / "muut.meta.json"
+    if extra.exists():
+        areas = [a for a in areas if a["id"] != "muut"] + [json.loads(extra.read_text(encoding="utf-8"))]
     index = {"window": routes["window"], "areas": areas}
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Kirjoitettu {index_path} ({len(areas)} aluetta, {sum(a['kb'] for a in areas)} kt)", file=sys.stderr)

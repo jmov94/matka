@@ -1,7 +1,7 @@
 {
   "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py. Kunkin syötteen 'operators'-listasta valitaan ensimmäinen, jonka 'agencies' sisältää reitin GTFS-liikennöitsijän ('*' = kaikki loput). 'min_km' = linjan vähimmäispituus pysäkkien kautta mitattuna. 'show_agency' = näytä alkuperäinen GTFS-liikennöitsijä linjalla ja suodattimessa.",
   "classification": {
-    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pituus vähintään long_km TAI linja yhdistää kaksi eri isoa kaupunkia (big_cities), jotka ovat vähintään city_km päässä toisistaan, ja pysäkkitiheys on enintään express_density pysäkkiä/km. Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = lyhyet bussilinjat. 'agency_groups' lukitsee GTFS-liikennöitsijän kaikki linjat tiettyyn ryhmään rajoista riippumatta (Kaukobussit, Seutubussit tai Lyhyet bussilinjat).",
+    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pituus vähintään long_km TAI linja yhdistää kaksi eri isoa kaupunkia (big_cities), jotka ovat vähintään city_km päässä toisistaan, ja pysäkkitiheys on enintään express_density pysäkkiä/km. Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = lyhyet bussilinjat. 'agency_groups' lukitsee GTFS-liikennöitsijän kaikki linjat tiettyyn ryhmään rajoista riippumatta (Kaukobussit, Seutubussit, Lyhyet bussilinjat tai Lähiliikenne). Koululinjat (nimessä koulu/skola/lukio) ovat oma ryhmänsä; 'keep_short' ottaa alle min_km:n linjat mukaan lyhyinä linjoina tai, jos molemmat päät ovat samalla paikkakunnalla, lähiliikenteenä (data/local/muut.json).",
     "express_density": 0.6,
     "city_km": 60,
     "long_km": 150,
@@ -13,8 +13,9 @@
       "Iisalmi", "Raahe", "Imatra", "Varkaus", "Ylivieska", "Pietarsaari", "Riihimäki", "Forssa", "Valkeakoski",
       "Kerava", "Järvenpää", "Nokia", "Kangasala", "Ylöjärvi", "Kaarina", "Raisio"],
     "agency_groups": {
-      "Savonlinnan kaupunki - palveluliikenne": "Lyhyet bussilinjat",
-      "Savonlinnan kaupunki - lähiliikenne": "Lyhyet bussilinjat",
+      "Savonlinnan kaupunki - palveluliikenne": "Lähiliikenne",
+      "Savonlinnan kaupunki - lähiliikenne": "Lähiliikenne",
+      "Savonlinnan kaupunki - asiointiliikenne": "Lähiliikenne",
       "Työmatkaliikenne Molkojärvi-Helppi-Kittilä": "Seutubussit",
       "Meri-Lappi - seutu": "Seutubussit",
       "AxBuss": "Lyhyet bussilinjat",
@@ -74,7 +75,7 @@
         { "id": "savonlinja", "name": "Savonlinja", "url": "https://www.savonlinja.fi", "color": "#455a64",
           "agencies": ["Savonlinja Oy"], "group": "Kaukobussit", "min_km": 30 },
         { "id": "muut", "name": "Muut bussiyhtiöt", "url": "https://www.matkahuolto.fi", "color": "#3b6fd1",
-          "agencies": "*", "group": "Kaukobussit", "type": "", "min_km": 30, "show_agency": true }
+          "agencies": "*", "group": "Kaukobussit", "type": "", "min_km": 30, "keep_short": true, "show_agency": true }
       ]
     }
   ]

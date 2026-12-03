@@ -538,8 +538,9 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             # Rajan yli kulkevat linjat (esim. Kemi–Tornio–Haaparanta) mukaan lyhyempinäkin. Alle 10 km:n
             # osuus (Kilpisjärvi–Tromsø: datassa vain Suomen puoleiset pysäkit) jätetään pois.
             abroad = {p.casefold() for t in sub[:1] for p in trips[t]["route"]["parts"]} & foreign
-            if path_km < op.get("min_km", 0) and not (abroad and (path_km >= 10 or abroad & extended)):
-                continue
+            short = path_km < op.get("min_km", 0) and not (abroad and (path_km >= 10 or abroad & extended))
+            if short and not op.get("keep_short"):
+                continue  # keep_short: lyhyet linjat lähi-/koulu-/lyhyiksi linjoiksi (split_short)
             shape_counts = Counter(trips[t]["shape"] for t in sub
                                    if tuple(s for _, s, _ in trips[t]["stops"]) == best_seq
                                    and trips[t]["shape"])
@@ -555,7 +556,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             else:
                 title = None
             lines.append({"op": op, "group": group, "tids": sub, "seq": list(best_seq), "rep": rep_trip,
-                          "shape": shape_id, "title": title,
+                          "shape": shape_id, "title": title, "is_short": short,
                           "short": rep_trip["route"]["short"] if rep_trip["route"]["cat"].get("by_short") else None})
 
     # Reittiviivattomille linjoille lainataan geometria muilta vuoroilta (borrow_shapes),
@@ -662,6 +663,9 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if op.get("show_agency"):
             line["agency"] = main_agency
         line["_agency"] = main_agency  # luokituspoikkeuksia varten, poistetaan ennen tallennusta
+        # Lyhyt linja ja päätepysäkkien paikkakunnat (split_short), poistetaan ennen tallennusta
+        line["_short"] = ln.get("is_short", False)
+        line["_towns"] = [stations[seq[0]].get("town"), stations[seq[-1]].get("town")]
         # Ulkomainen pääte, jonka pysäkit puuttuvat datasta (esim. Tromsø): selain kertoo sen.
         abroad = [p for p in re.split(r"\s+–\s+", line["name"]) if p.casefold() in foreign
                   and not any(f in stations[x]["n"].casefold() for f in foreign if len(f) >= 6 for x in seq)]
@@ -827,12 +831,12 @@ def merge_hubs(result: dict, rail_mode: str = "rail", near_km: float = 0.15, max
           file=sys.stderr)
 
 
-def flight_arc(a: dict, b: dict, n: int = 24) -> list:
+def flight_arc(a: dict, b: dict, n: int = 24, bend: float = 0.12) -> list:
     """Lentoreitti kaarena (erottuu maaliikenteen suorista väleistä). Kaari taipuu
-    kulkusuunnasta oikealle 12 % reitin pituudesta."""
+    kulkusuunnasta oikealle bend (oletus 12 %) reitin pituudesta."""
     k = math.cos(math.radians((a["lat"] + b["lat"]) / 2))  # pituusasteet lyhyempiä pohjoisessa
     ax, ay, bx, by = a["lon"] * k, a["lat"], b["lon"] * k, b["lat"]
-    mx, my = (ax + bx) / 2 + (by - ay) * 0.12, (ay + by) / 2 - (bx - ax) * 0.12
+    mx, my = (ax + bx) / 2 + (by - ay) * bend, (ay + by) / 2 - (bx - ax) * bend
     pts = []
     for i in range(n + 1):
         t = i / n
@@ -864,21 +868,29 @@ def add_flights(result: dict) -> None:
             stations[sid]["n"] = ap["n"]  # esim. "Jyväskylä lentoasema, Uurainen" → "Jyväskylän lentoasema"
         stations[sid]["airport"] = code  # ei pääpysäkki: kaupungin pääasema pysyy haussa ja kartalla ensisijaisena
         ids[code] = sid
-    def operator(airlines):
-        for op in cfg["operators"]:
-            if op["airlines"] == "*" or set(airlines) <= set(op["airlines"]) or op["airlines"][0] in airlines:
-                return op
+    def operator(airline):
+        return next(op for op in cfg["operators"] if op["airlines"] == "*" or airline in op["airlines"])
+    used_ops = {operator(x)["id"] for _, _, airlines in cfg["routes"] for x in airlines}
+    for op in cfg["operators"]:  # suodattimiin flights.json-järjestyksessä ("Muut" viimeisenä)
+        if op["id"] in used_ops:
+            result["operators"].setdefault(op["id"], {k: op[k] for k in ("id", "name", "url", "color") if k in op})
     for a, b, airlines in cfg["routes"]:
-        op = operator(airlines)
+        # Jokaiselle liikennöitsijälle oma viiva (esim. Helsinki–Rovaniemi: Finnair ja Norwegian),
+        # kaaret hieman eri kaarevuudella, jotta ne erottuvat kartalla.
+        by_op = {}
+        for airline in airlines:
+            by_op.setdefault(operator(airline)["id"], []).append(airline)
         pa, pb = cfg["airports"][a], cfg["airports"][b]
-        result["operators"].setdefault(op["id"], {k: op[k] for k in ("id", "name", "url", "color") if k in op})
-        line = {"id": f"air:{a}-{b}", "op": op["id"], "mode": "air", "group": "Lennot", "types": [],
-                "name": f"{pa['town']} – {pb['town']}", "stops": [ids[a], ids[b]], "extra": [],
-                "shape": flight_arc(pa, pb), "km": round(haversine_km(pa, pb)), "codes": [],
-                "airlines": airlines, "period": cfg["season"], "season": cfg["season_name"]}
-        if op["airlines"] == "*":
-            line["agency"] = ", ".join(airlines)  # suodatettavissa yhtiöittäin lisäasetuksista
-        result["lines"].append(line)
+        for k, (op_id, names) in enumerate(by_op.items()):
+            op = next(o for o in cfg["operators"] if o["id"] == op_id)
+            result["operators"].setdefault(op["id"], {k2: op[k2] for k2 in ("id", "name", "url", "color") if k2 in op})
+            line = {"id": f"air:{a}-{b}" + (f":{op_id}" if k else ""), "op": op["id"], "mode": "air", "group": "Lennot",
+                    "types": [], "name": f"{pa['town']} – {pb['town']}", "stops": [ids[a], ids[b]], "extra": [],
+                    "shape": flight_arc(pa, pb, bend=0.12 + 0.05 * k), "km": round(haversine_km(pa, pb)), "codes": [],
+                    "airlines": names, "period": cfg["season"], "season": cfg["season_name"]}
+            if op["airlines"] == "*":
+                line["agency"] = ", ".join(names)  # suodatettavissa yhtiöittäin lisäasetuksista
+            result["lines"].append(line)
     result["sources"].append(cfg["source"])
 
 
@@ -926,6 +938,76 @@ def apply_overrides(result: dict) -> None:
             continue
         # Kunnan osa (taajama, kaupunginosa) → kunta, jotta esim. Tikkurila ja Helsinki-Vantaa ovat Vantaata.
         st["place"] = kunta_of.get(place.casefold(), place)
+
+
+SCHOOL_WORDS = re.compile(r"koulu|\bskola|lukio|gymnasi|school", re.I)  # \b: ei "Askola"
+LOCAL_OUT = ROOT / "data" / "local" / "muut.json"
+
+
+def split_short(result: dict, config: dict) -> None:
+    """Koululinjat omaksi ryhmäkseen; kuntien sisäiset lyhyet linjat lähiliikenteeksi.
+
+    - Koululinjat: linjan nimessä koulu/skola/lukio (kaikki bussilinjat)
+    - Lähiliikenne: lyhyt linja (alle liikennöitsijän min_km), jonka molemmat päät ovat samalla
+      paikkakunnalla, tai agency_groups-luokitus "Lähiliikenne" (esim. Savonlinnan kaupunki).
+      Nämä kirjoitetaan omaan tiedostoonsa data/local/muut.json, jonka selain lataa vasta, kun
+      lähiliikenne on valittu (build_local.py lisää sen lähiliikennealueiden hakemistoon).
+    - Muut lyhyet linjat: Lyhyet bussilinjat
+    """
+    cls = config.get("classification", {})
+    keep, local = [], []
+    mains = [st for st in result["stations"].values() if st.get("main") and st.get("place")]
+
+    def place_of(sid):
+        """Pysäkin kunta: oma paikkakunta tai lähimmän pääpysäkin (alle 20 km)."""
+        st = result["stations"][sid]
+        if st.get("place"):
+            return st["place"]
+        near = [(haversine_km(st, m), m["place"]) for m in mains
+                if abs(m["lat"] - st["lat"]) < 0.2 and abs(m["lon"] - st["lon"]) < 0.4]
+        best = min(near, default=None)
+        return best[1] if best and best[0] <= 20 else None
+
+    for line in result["lines"]:
+        short, towns = line.pop("_short", False), line.pop("_towns", [None, None])
+        if line["mode"] != "bus":
+            keep.append(line)
+            continue
+        places = [place_of(line["stops"][i]) for i in (0, -1)]
+        same_town = (places[0] and places[0] == places[1]) or (towns[0] and towns[0] == towns[1])
+        if line.get("fixed_group") == "Lähiliikenne" or (short and same_town and not SCHOOL_WORDS.search(line["name"])):
+            line.update(mode="local", group="Lähiliikenne", op="lahi-muut")
+            line.pop("fixed_group", None)
+            local.append(line)
+            continue
+        if SCHOOL_WORDS.search(line["name"]):
+            line["fixed_group"] = "Koululinjat"
+        elif short:
+            line["fixed_group"] = "Lyhyet bussilinjat"
+        keep.append(line)
+    result["lines"] = keep
+    used = {s for l in keep for s in l["stops"] + l["extra"]}
+    local_ids = {s for l in local for s in l["stops"] + l["extra"]}
+    stations = result["stations"]
+    # Hubit ja lentoasemat jäävät pääaineistoon; lähiliikenteen omat pysäkit siirtyvät sen tiedostoon.
+    local_stations = {s: stations[s] for s in sorted(local_ids)}
+    for s in local_ids - used:
+        if not stations[s].get("main"):
+            del stations[s]
+    op = {"id": "lahi-muut", "name": cls.get("local_name", "Muut kunnat"), "color": cls.get("local_color", "#5c7a89")}
+    lats = [s["lat"] for s in local_stations.values()]
+    lons = [s["lon"] for s in local_stations.values()]
+    LOCAL_OUT.parent.mkdir(parents=True, exist_ok=True)
+    LOCAL_OUT.write_text(json.dumps({"id": "muut", "operator": op, "stations": local_stations, "lines": local},
+                                    ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    meta = {"id": "muut", "name": op["name"], "file": "data/local/muut.json", "lines": len(local),
+            "bbox": [min(lats), min(lons), max(lats), max(lons)] if lats else None, "operator": op,
+            "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+            "kb": LOCAL_OUT.stat().st_size // 1024}
+    (LOCAL_OUT.parent / "muut.meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    groups = Counter(l.get("fixed_group") for l in keep if l["mode"] == "bus")
+    print(f"Lähiliikenne (muut kunnat): {len(local)} linjaa ({meta['kb']} kt); koululinjat {groups['Koululinjat']}, "
+          f"lyhyet {groups['Lyhyet bussilinjat']}", file=sys.stderr)
 
 
 def add_abroad(result: dict) -> None:
@@ -1016,6 +1098,7 @@ def main():
     apply_overrides(result)
     add_abroad(result)
     add_flights(result)
+    split_short(result, config)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Kirjoitettu {OUT} ({OUT.stat().st_size // 1024} kt)", file=sys.stderr)

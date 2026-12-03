@@ -27,6 +27,8 @@ siksi selaimessa pituuden (tietä pitkin) ja pysäkkitiheyden perusteella:
 | Kaukobussit | vähintään 150 km **tai** yhdistää kaksi isoa kaupunkia (`big_cities`) vähintään 60 km:n päästä toisistaan ja enintään 0,6 pysäkkiä/km | OnniBus, FlixBus, Rovaniemi–Ivalo |
 | Seutubussit | muut, vähintään 40 km | Jyväskylä–Keuruu, Kajaani–Kuhmo |
 | Lyhyet bussilinjat | alle 40 km (oletuksena piilossa) | Mänttä–Keuruu |
+| Koululinjat | nimessä koulu, skola tai lukio (oletuksena piilossa) | Haapavesi koulut – Mäyränperä |
+| Lähiliikenne (muut kunnat) | alle 30 km ja molemmat päät samassa kunnassa, sekä Savonlinnan kaupungin linjat (`agency_groups`) | Hyvinkään ja Savonlinnan kaupunkilinjat |
 
 Pikavuoro pysähtyy tyypillisesti 0,02–0,25 kertaa kilometrillä, seutuvuoro lähes
 joka kilometrillä. Käyttäjä voi säätää rajoja sivun suodattimista
@@ -182,6 +184,13 @@ liikennöitsijä linjalla). Junille `categories` kertoo lyhytnimen alun perustee
 vuorotyypin, ja `type_categories` GTFS-reittityypin perusteella (lähijunat).
 Lähiliikennealue lisätään `scripts/local_feeds.json`-tiedostoon Digitransitin syötteen
 tunnuksella.
+
+### Lyhyet linjat
+
+Muiden bussiyhtiöiden alle 30 km:n linjat (`keep_short`) otetaan mukaan: kuntien sisäiset
+lähiliikenteenä omaan tiedostoonsa `data/local/muut.json` (ladataan Lähiliikenne-valinnan
+mukana kuten kaupunkiseutujen alueet), muut lyhyinä bussilinjoina. Linjan kunta päätellään
+päätepysäkin tai lähimmän pääpysäkin paikkakunnasta (`kunta` tiedostossa `scripts/places.json`).
 
 ### Rajan yli kulkevat linjat
 

@@ -10,13 +10,14 @@
     "Kaukobussit": { weight: 3, dashArray: null },
     "Seutubussit": { weight: 2, dashArray: null },
     "Lyhyet bussilinjat": { weight: 1.5, dashArray: null },
+    "Koululinjat": { weight: 1.5, dashArray: "2 4" },
     "Lähiliikenne": { weight: 2, dashArray: null },
     "Lennot": { weight: 2, dashArray: null },
   };
   // Ryhmien järjestys suodattimissa. Lyhyet linjat ovat oletuksena piilossa.
   const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Lähijunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat",
-    "Lähiliikenne", "Lennot"];
-  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat", "Lähiliikenne", "Lennot"]);
+    "Koululinjat", "Lähiliikenne", "Lennot"];
+  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat", "Koululinjat", "Lähiliikenne", "Lennot"]);
   const LOCAL_STOP_ZOOM = 13; // lähiliikenteen pysäkit näkyvät vasta läheltä
   const LOCAL_LOAD_ZOOM = 9; // lähiliikennealueet ladataan vasta, kun kartta on tätä lähempänä
   const CLASS_KEY = "matka.luokittelu";
@@ -177,11 +178,13 @@
       return r.json();
     }).then((d) => {
       const { data } = state;
-      Object.assign(data.stations, d.stations);
+      // Pääaineiston kanssa yhteiset pysäkit (esim. linja-autoasemat) on jo piirretty.
+      const fresh = Object.keys(d.stations).filter((id) => !(id in data.stations));
+      for (const id of fresh) data.stations[id] = d.stations[id];
       data.lines.push(...d.lines);
       prepareLines(d.lines);
       drawLines(d.lines);
-      drawStations(Object.keys(d.stations));
+      drawStations(fresh);
       computeDay();
       refresh();
     }).catch((err) => {
@@ -325,7 +328,8 @@
     const present = new Set(data.lines.map((l) => l.baseGroup));
     if (state.hasLocal) present.add("Lähiliikenne");
     const hasBus = data.lines.some((l) => l.mode === "bus");
-    const groups = [...GROUP_ORDER.filter((g) => present.has(g) || (hasBus && g.includes("bus"))),
+    const groups = [...GROUP_ORDER.filter((g) => present.has(g) || (hasBus && (g.includes("bus") || g === "Koululinjat"))
+      && (g !== "Koululinjat" || data.lines.some((l) => l.fixed_group === g))),
       ...[...present].filter((g) => !GROUP_ORDER.includes(g))];
     $("group-filters").innerHTML = groups
       .map((g) => {
@@ -1296,7 +1300,9 @@
       if (has()) setTimeout(() => select({ type, id }, true), 0);
       else {
         // Lähiliikenteen tunnus "ALUE:..." → ladataan alue ensin
-        const area = state.localAreas.find((a) => id.startsWith(`${a.id}:`));
+        // Muiden kuntien lähiliikenne (data/local/muut.json) käyttää valtakunnallisen syötteen tunnuksia.
+        const area = state.localAreas.find((a) => id.startsWith(`${a.id}:`))
+          || (id.startsWith("matka:") && state.localAreas.find((a) => a.id === "muut"));
         if (area) {
           state.groups.add("Lähiliikenne");
           state.ops.add(area.operator.id);

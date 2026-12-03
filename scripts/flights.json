@@ -11,6 +11,7 @@
   "season_name": "talvikausi 2026–2027",
   "operators": [
     { "id": "finnair", "name": "Finnair", "url": "https://www.finnair.com/fi", "color": "#0b1560", "airlines": ["Finnair"] },
+    { "id": "norwegian", "name": "Norwegian", "url": "https://www.norwegian.com/fi/", "color": "#d81939", "airlines": ["Norwegian"] },
     { "id": "lentoyhtiot", "name": "Muut lentoyhtiöt", "url": "https://www.finavia.fi/fi", "color": "#8a5a2b", "airlines": "*" }
   ],
   "airports": {

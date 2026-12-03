@@ -1,0 +1,19 @@
+{
+ "id": "muut",
+ "name": "Muut kunnat",
+ "file": "data/local/muut.json",
+ "lines": 167,
+ "bbox": [
+  59.97724,
+  21.15949,
+  67.81217,
+  29.41904
+ ],
+ "operator": {
+  "id": "lahi-muut",
+  "name": "Muut kunnat",
+  "color": "#5c7a89"
+ },
+ "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+ "kb": 561
+}
