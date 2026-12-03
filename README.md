@@ -148,6 +148,12 @@ Avaimena on joko pysäkin id (näkyy osoiterivillä, kun pysäkki on valittuna:
 säilyvät, kun data rakennetaan uudelleen. Muunnin varoittaa korjauksista, joiden
 pysäkkiä ei enää löydy.
 
+Pääpysäkit, joita nimisääntö ei tunnista, lisätään samaan tiedostoon (`main_stops`).
+Väliaikainen apusivu `tools/paapysakit.html` (julkaistuna `/matka/tools/paapysakit.html`)
+listaa kunnat, joilta pääpysäkki puuttuu, ehdokkaineen kartalla. Ehdokkaat päivitetään
+komennolla `python3 scripts/main_candidates.py`. Sivun ja skriptin voi poistaa, kun
+pääpysäkit ovat kunnossa.
+
 ## Uuden lähteen lisääminen
 
 Lisää `scripts/feeds.json`-tiedostoon uusi syöte: `url`, `route_types` ja `operators`.
