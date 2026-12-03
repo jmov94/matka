@@ -619,22 +619,122 @@
     refresh();
   }
 
+  const MONTHS = ["tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu",
+    "heinäkuu", "elokuu", "syyskuu", "lokakuu", "marraskuu", "joulukuu"];
+  const fmtLong = (i) => {
+    const d = isoDate(dayIso(i));
+    return `${WEEKDAYS[i % 7]} ${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
+  };
+
+  // ISO-viikkonumero (Suomessa käytetty)
+  function isoWeek(d) {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+    return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / DAY_MS + 1) / 7);
+  }
+
   function buildDayBar() {
-    const { window: w } = state.data;
-    const input = $("day");
-    input.min = w.start;
-    input.max = dayIso(w.days - 1);
-    input.addEventListener("change", () => input.value && setDay(dayIndex(input.value)));
     $("day-prev").addEventListener("click", () => setDay(state.dayIdx - 1));
     $("day-next").addEventListener("click", () => setDay(state.dayIdx + 1));
     $("day-today").addEventListener("click", () => setDay(dayIndex(todayIso())));
+    $("day-btn").addEventListener("click", () => ($("cal").hidden ? openCal() : closeCal()));
+    const cal = $("cal");
+    cal.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.month) {
+        state.calMonth += Number(b.dataset.month);
+        renderCal();
+        cal.querySelector("[data-month]")?.focus();
+      } else if (b.dataset.pick) {
+        setDay(Number(b.dataset.pick));
+        closeCal(true);
+      }
+    });
+    cal.addEventListener("keydown", (e) => {
+      const b = e.target.closest("[data-pick]");
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeCal(true);
+      } else if (b && step) {
+        e.preventDefault();
+        focusCalDay(clampDay(Number(b.dataset.pick) + step));
+      }
+    });
+    document.addEventListener("click", (e) => {
+      // composedPath: napsautettu nappi voi jo olla poistettu, kun kalenteri piirretään uudelleen
+      if (!$("cal").hidden && !e.composedPath().some((el) => el.id === "cal" || el.id === "day-btn")) closeCal();
+    });
     syncDayBar();
+  }
+
+  function openCal() {
+    const d = isoDate(dayIso(state.dayIdx));
+    state.calMonth = d.getFullYear() * 12 + d.getMonth();
+    $("cal").hidden = false;
+    $("day-btn").setAttribute("aria-expanded", "true");
+    renderCal();
+    $("cal").querySelector(`[data-pick="${state.dayIdx}"]`)?.focus();
+  }
+
+  function closeCal(refocus = false) {
+    $("cal").hidden = true;
+    $("day-btn").setAttribute("aria-expanded", "false");
+    if (refocus) $("day-btn").focus();
+  }
+
+  function focusCalDay(i) {
+    const d = isoDate(dayIso(i));
+    const m = d.getFullYear() * 12 + d.getMonth();
+    if (m !== state.calMonth) {
+      state.calMonth = m;
+      renderCal();
+    }
+    $("cal").querySelector(`[data-pick="${i}"]`)?.focus();
+  }
+
+  // Kuukausinäkymä: viikko alkaa maanantaista, vasemmalla viikkonumero.
+  function renderCal() {
+    const y = Math.floor(state.calMonth / 12), m = state.calMonth % 12;
+    const first = new Date(y, m, 1, 12);
+    const startIdx = dayIndex(toIso(first)) - ((first.getDay() + 6) % 7); // kuukauden 1. päivän viikon maanantai
+    const days = state.data.window.days;
+    const todayIdx = dayIndex(todayIso());
+    const firstMonth = isoDate(state.data.window.start);
+    const lastMonth = isoDate(dayIso(days - 1));
+    const canPrev = state.calMonth > firstMonth.getFullYear() * 12 + firstMonth.getMonth();
+    const canNext = state.calMonth < lastMonth.getFullYear() * 12 + lastMonth.getMonth();
+    let rows = "";
+    for (let w = startIdx; ; w += 7) {
+      const monday = isoDate(dayIso(w));
+      if (w > startIdx && (monday.getMonth() !== m || monday.getFullYear() !== y)) break;
+      rows += `<tr><th scope="row" class="wk">${isoWeek(monday)}</th>`;
+      for (let k = 0; k < 7; k++) {
+        const i = w + k;
+        const d = isoDate(dayIso(i));
+        const other = d.getMonth() !== m;
+        const out = i < 0 || i >= days;
+        const cls = [other ? "other" : "", i === todayIdx ? "today" : "", k >= 5 ? "weekend" : ""].join(" ");
+        rows += `<td><button type="button" data-pick="${i}" class="${cls}" ${out ? "disabled" : ""}
+          ${i === state.dayIdx ? 'aria-current="date"' : ""} tabindex="${i === state.dayIdx ? 0 : -1}"
+          aria-label="${esc(fmtLong(i))}${i === todayIdx ? " (tänään)" : ""}">${d.getDate()}</button></td>`;
+      }
+      rows += "</tr>";
+    }
+    $("cal").innerHTML = `<div class="cal-head">
+        <button type="button" data-month="-1" aria-label="Edellinen kuukausi" ${canPrev ? "" : "disabled"}>‹</button>
+        <strong>${MONTHS[m]} ${y}</strong>
+        <button type="button" data-month="1" aria-label="Seuraava kuukausi" ${canNext ? "" : "disabled"}>›</button>
+      </div>
+      <table><thead><tr><th class="wk" title="Viikko">vk</th>${WEEKDAYS.map((d) => `<th>${d}</th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody></table>
+      <p class="note">Aikataulut ${esc(fmtDate(state.data.window.start))}–${esc(fmtDate(dayIso(days - 1)))}</p>`;
   }
 
   function syncDayBar() {
     const i = state.dayIdx;
-    $("day").value = dayIso(i);
-    $("day-name").textContent = WEEKDAYS[i % 7];
+    $("day-text").textContent = fmtLong(i);
     $("day-prev").disabled = i <= 0;
     $("day-next").disabled = i >= state.data.window.days - 1;
     $("day-today").hidden = i === clampDay(dayIndex(todayIso()));
@@ -754,7 +854,7 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !state.selected) return;
+    if (e.key !== "Escape" || !state.selected || !$("cal").hidden) return;
     if (e.target.matches?.("input[type=search]") && e.target.value) return; // Esc tyhjentää ensin haun
     select(null);
   });

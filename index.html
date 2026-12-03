@@ -19,10 +19,11 @@
       <input id="search" type="search" placeholder="Hae paikkakuntaa, asemaa tai linjaa…" autocomplete="off" aria-label="Haku">
       <div id="day-bar">
         <button type="button" class="small" id="day-prev" aria-label="Edellinen päivä">‹</button>
-        <label><span id="day-name" class="day-name"></span>
-          <input type="date" id="day" aria-label="Päivä" required></label>
+        <button type="button" id="day-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="cal"
+          title="Valitse päivä"><span id="day-text"></span><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="11.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 6.5h13M5 1.5v3M11 1.5v3" stroke="currentColor" stroke-width="1.4"/></svg></button>
         <button type="button" class="small" id="day-next" aria-label="Seuraava päivä">›</button>
         <button type="button" class="linklike" id="day-today" hidden>Tänään</button>
+        <div id="cal" role="dialog" aria-label="Valitse päivä" hidden></div>
       </div>
     </div>
 
