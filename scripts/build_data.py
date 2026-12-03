@@ -155,9 +155,14 @@ def merge_stops(used: set[str], stations: dict, radius_km: float = 0.6) -> tuple
         base = stations[sid]["n"]
         for _ in range(2):
             base = PLATFORM_SUFFIX.sub("", base).strip(" ,") or base
-        by_name[base].append(sid)
+        # Avaimessa ei välitetä kirjainkoosta eikä välilyönneistä ("MaskuVT" = "Masku VT").
+        by_name[base.casefold().replace(" ", "")].append((sid, base))
     mapping, merged = {}, {}
-    for base, sids in by_name.items():
+    for entries in by_name.values():
+        names = Counter(n for _, n in entries)
+        # Näytettävä nimi: luettavin (eniten välilyöntejä), sitten yleisin kirjoitusasu.
+        base = max(names, key=lambda n: (n.count(" "), names[n]))
+        sids = [sid for sid, _ in entries]
         clusters: list[list[str]] = []
         for sid in sids:
             for c in clusters:
