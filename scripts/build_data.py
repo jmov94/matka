@@ -585,6 +585,50 @@ def default_start(today: dt.date) -> dt.date:
     return tomorrow - dt.timedelta(days=tomorrow.weekday())
 
 
+HUB_WORDS = re.compile(r"\b(matkakeskus|rautatieasema|rautatieseisake|asema|as|ras|linja-autoasema|las|l-as|"
+                       r"keskusliikenneasema|matkahuolto|resecenter|seisake)\b", re.IGNORECASE)
+
+
+def merge_hubs(result: dict, rail_mode: str = "rail", near_km: float = 0.15, max_km: float = 0.25) -> None:
+    """Yhdistää rautatieaseman viereiset bussipysäkit asemaan (matkakeskukset).
+
+    Alle near_km päässä oleva pysäkki yhdistetään aina; max_km asti, jos sen nimi on
+    asemamainen (matkakeskus, linja-autoasema, rautatieasema ...) tai se on pääpysäkki.
+    Yhdistetyt pysäkit tallennetaan "aliases"-kenttään, jotta vanhat linkit toimivat."""
+    stations = result["stations"]
+    rail_ids = {s for l in result["lines"] if l["mode"] == rail_mode for s in l["stops"] + l["extra"]}
+    bus_ids = {s for l in result["lines"] if l["mode"] != rail_mode for s in l["stops"] + l["extra"]} - rail_ids
+    mapping: dict[str, str] = {}
+    for bid in bus_ids:
+        b = stations[bid]
+        best = None
+        for rid in rail_ids:
+            r = stations[rid]
+            if abs(r["lat"] - b["lat"]) > 0.005:
+                continue
+            d = haversine_km(r, b)
+            if d <= near_km or (d <= max_km and (b.get("main") or HUB_WORDS.search(b["n"]))):
+                if best is None or d < best[0]:
+                    best = (d, rid)
+        if best:
+            mapping[bid] = best[1]
+    for bid, rid in mapping.items():
+        r, b = stations[rid], stations.pop(bid)
+        r["main"] = r.get("main", False) or b.get("main", False)
+        if "matkakeskus" in b["n"].casefold() and "matkakeskus" not in r["n"].casefold():
+            r["n"] = f"{r['n']} matkakeskus"
+    for line in result["lines"]:
+        stops = []
+        for s in (mapping.get(s, s) for s in line["stops"]):
+            if not stops or stops[-1] != s:
+                stops.append(s)  # esim. "Rautatieasema (itään)" ja "(länteen)" peräkkäin
+        line["stops"] = stops
+        line["extra"] = sorted({mapping.get(s, s) for s in line["extra"]} - set(stops))
+    result["aliases"] = dict(sorted(mapping.items()))
+    print(f"Matkakeskukset: {len(mapping)} bussipysäkkiä yhdistetty {len(set(mapping.values()))} rautatieasemaan",
+          file=sys.stderr)
+
+
 def apply_overrides(result: dict) -> None:
     """Soveltaa scripts/overrides.json -tiedoston käsikorjaukset."""
     path = ROOT / "scripts" / "overrides.json"
@@ -647,6 +691,7 @@ def main():
         agency = line.pop("_agency", None)
         if agency in agency_groups:
             line["fixed_group"] = agency_groups[agency]
+    merge_hubs(result)
     apply_overrides(result)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

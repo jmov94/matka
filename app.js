@@ -864,10 +864,18 @@
     return `<button class="close" aria-label="Sulje" data-close>×</button>
       <h3>${esc(s.n)}</h3>
       <p class="note">${shown.length} linjaa${hidden ? `, lisäksi ${hidden} piilotettu suodattimilla` : ""}</p>
-      <ul id="station-lines" style="list-style:none;padding:0;margin:6px 0 0">
-        ${shown.map((l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
-            <span class="note"> · ${esc(metaLine(l))} · ${dayCount(l)}</span></li>`).join("")}
-      </ul>`;
+      ${groupList(shown)}`;
+  }
+
+  // Aseman linjat: matkakeskuksissa junat ja bussit omina ryhminään.
+  function groupList(lines) {
+    const item = (l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
+        <span class="note"> · ${esc(metaLine(l))} · ${dayCount(l)}</span></li>`;
+    const ul = (ls) => `<ul class="station-lines">${ls.map(item).join("")}</ul>`;
+    const rail = lines.filter((l) => l.mode === "rail");
+    const bus = lines.filter((l) => l.mode !== "rail");
+    if (!rail.length || !bus.length) return ul(lines);
+    return `<h2>Junat (${rail.length})</h2>${ul(rail)}<h2>Bussit (${bus.length})</h2>${ul(bus)}`;
   }
 
   function stopList(l, color) {
@@ -939,8 +947,9 @@
       syncDayBar();
     }
     for (const type of ["line", "station"]) {
-      const id = params.get(type);
+      let id = params.get(type);
       if (!id) continue;
+      if (type === "station") id = state.data.aliases?.[id] || id; // matkakeskukseen yhdistetty pysäkki
       const ok = type === "line" ? state.data.lineById.has(id) : id in state.data.stations;
       if (ok) setTimeout(() => select({ type, id }, true), 0);
     }

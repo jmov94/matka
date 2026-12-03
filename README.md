@@ -116,7 +116,13 @@ Datan siivous ja linjojen muodostus:
    "las", "linja-autoasema", "matkakeskus" tai "MH" (esim. "Kaavi MH", "Iisalmi,
    linja-autoasema"). Paikkakunnat ovat tiedostossa `scripts/places.json` (kunnat ja
    muut tärkeät taajamat). Pitkien linjojen pysäkkilistassa näytetään ensin vain pääpysäkit.
-8. Jokaiselle linjalle tallennetaan pituus tietä pitkin (`km`) ja pysäkkitiheys
+8. Matkakeskukset: rautatieaseman viereiset bussipysäkit yhdistetään asemaan, jotta
+   asemalta näkee sekä junat että bussit. Alle 150 m päässä oleva pysäkki yhdistetään
+   aina, 150–250 m päässä oleva, jos sen nimi on asemamainen (matkakeskus,
+   linja-autoasema, rautatieasema …) tai se on pääpysäkki. Esim. Helsingin Kamppi
+   (470 m) ja Turun linja-autoasema (330 m) jäävät erillisiksi. Yhdistetyt pysäkit ovat
+   `aliases`-kentässä, joten niiden vanhat linkit ohjautuvat asemalle.
+9. Jokaiselle linjalle tallennetaan pituus tietä pitkin (`km`) ja pysäkkitiheys
    (`density`) selaimen luokittelua varten.
 
 ### Käsikorjaukset
