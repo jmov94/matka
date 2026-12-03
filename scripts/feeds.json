@@ -44,7 +44,8 @@
       "mode": "bus",
       "route_types": [3, 200, 201, 202, 700, 701, 702],
       "merge_stops": true,
-      "simplify": 0.0008,
+      "simplify": 0.0002,
+      "borrow_shapes": true,
       "group_by": "route_name",
       "operators": [
         { "id": "onnibus", "name": "OnniBus", "url": "https://www.onnibus.com", "color": "#d6247a",

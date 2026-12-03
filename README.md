@@ -108,7 +108,12 @@ Datan siivous ja linjojen muodostus:
 4. Pysäkkien nimistä puuttuu usein paikkakunta ("Linja-autoasema T"). Se päätellään
    reittien nimistä: päätepysäkit saavat reittinimen mukaisen paikkakunnan ja muut
    pysäkit lähimmän tunnetun pysäkin paikkakunnan (alle 12 km).
-5. Linjalle valitaan yleisin pysähdysjärjestys ja sen reittiviiva.
+5. Linjalle valitaan yleisin pysähdysjärjestys ja sen reittiviiva. Osalta yhtiöistä
+   reittiviivat puuttuvat (noin 40 % bussivuoroista), jolloin geometria lainataan muilta
+   vuoroilta (`borrow_shapes`): ensin sama pysäkkiväli, sitten reittiviiva, joka kulkee
+   molempien pysäkkien ohi, ja lopuksi lyhyistä väleistä koottu reitti. Jos mitään ei
+   löydy, väli piirretään suorana (noin 12 % bussien reittikilometreistä, teillä, joita
+   yksikään reittiviivallinen vuoro ei aja).
 6. Pois jätetään satunnaiset poikkeusvariantit ja kertaluonteiset vuorot (alle 14
    liikennöintipäivää ja alle 3 päivää neljän ensimmäisen viikon aikana) ja liian lyhyet
    linjat (`min_km`, mitattuna pysäkkien kautta).
@@ -122,6 +127,8 @@ Datan siivous ja linjojen muodostus:
    linja-autoasema, rautatieasema …) tai se on pääpysäkki. Esim. Helsingin Kamppi
    (470 m) ja Turun linja-autoasema (330 m) jäävät erillisiksi. Yhdistetyt pysäkit ovat
    `aliases`-kentässä, joten niiden vanhat linkit ohjautuvat asemalle.
+   Lähelle zoomattaessa (taso 13) bussilaiturit näkyvät pieninä harmaina pisteinä, jotka
+   on yhdistetty asemaan katkoviivalla.
 9. Jokaiselle linjalle tallennetaan pituus tietä pitkin (`km`) ja pysäkkitiheys
    (`density`) selaimen luokittelua varten.
 

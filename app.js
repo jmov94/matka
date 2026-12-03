@@ -18,11 +18,13 @@
   const MINOR_STOP_ZOOM = 9;
   const STOP_RADIUS = 4.5;
   const MAIN_ZOOM = 7; // tästä lähtien näytetään myös bussilinjojen pääpysäkit
+  const HUB_ZOOM = 13; // matkakeskusten bussilaiturit näkyvät tästä lähtien
   // Asemamerkit: pääasemat (paikkakunnan nimiset asemat ja linja-autoasemat) isompina ja tummina.
   const STOP_STYLE = {
     minor: { radius: STOP_RADIUS, color: "#333", weight: 2, fillColor: "#fff" },
     main: { radius: 6.5, color: "#fff", weight: 2.5, fillColor: "#1d2329" },
     selected: { radius: 8, color: "#fff", weight: 3, fillColor: "#0b6bcb" },
+    bay: { radius: 4.5, color: "#fff", weight: 2, fillColor: "#5f6b76" },
   };
   const CASING = "#1d2329";
 
@@ -52,6 +54,8 @@
   const polylines = new Map(); // line id -> L.Polyline
   const casings = new Map(); // junalinjan id -> reunaviiva
   const markers = new Map(); // station id -> L.CircleMarker
+  const hubLayer = L.layerGroup().addTo(map); // matkakeskusten kävely-yhteydet laitureille
+  const hubs = new Map(); // station id -> { links: L.Polyline[], bays: L.CircleMarker[] }
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -389,6 +393,23 @@
       });
       m.stationId = id;
       markers.set(id, m);
+      if (s.hub) {
+        // Matkakeskus: asema on rautatieaseman kohdalla, bussilaiturit sen vieressä.
+        const bays = s.hub.map((p) => {
+          const b = L.circleMarker(p, { ...STOP_STYLE.bay, fillOpacity: 1 });
+          b.bindTooltip(`${esc(s.n)}: bussit`, { direction: "top", offset: [0, -4] });
+          b.on("click", (e) => {
+            L.DomEvent.stopPropagation(e);
+            select({ type: "station", id });
+          });
+          b.stationId = id;
+          return b;
+        });
+        const links = s.hub.map((p) => L.polyline([[s.lat, s.lon], p], {
+          color: "#5f6b76", weight: 2, dashArray: "3 5", opacity: 0.9, interactive: false,
+        }));
+        hubs.set(id, { links, bays });
+      }
     }
     map.on("click", (e) => {
       const near = nearestStation(e.containerPoint);
@@ -478,6 +499,20 @@
         opacity: dim ? 0.25 : 1,
         fillOpacity: dim ? 0.25 : 1,
       });
+    }
+    // Matkakeskusten laiturit lähelle zoomattaessa
+    const showBays = map.getZoom() >= HUB_ZOOM;
+    for (const [id, h] of hubs) {
+      const show = showBays && visibleStations.has(id);
+      const dim = selStops && !selStops.has(id);
+      for (const b of h.bays) {
+        if (show !== stationLayer.hasLayer(b)) show ? stationLayer.addLayer(b) : stationLayer.removeLayer(b);
+        b.setStyle({ opacity: dim ? 0.25 : 1, fillOpacity: dim ? 0.25 : 1 });
+      }
+      for (const k of h.links) {
+        if (show !== hubLayer.hasLayer(k)) show ? hubLayer.addLayer(k) : hubLayer.removeLayer(k);
+        k.setStyle({ opacity: dim ? 0.25 : 0.9 });
+      }
     }
     stationsToFront();
 
