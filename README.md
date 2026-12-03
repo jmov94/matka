@@ -1,13 +1,31 @@
 # Matka – Suomen julkisen liikenteen reitit
 
-Kartta Suomen julkisen liikenteen reiteistä. Ensimmäisessä vaiheessa mukana on
-kaukoliikenne:
+Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
 
 - **VR**: kaukojunat (Pendolino, InterCity, yöjunat) ja taajamajunat
 - **OnniBus** ja **FlixBus**
-- **Muut kaukobussit**: Matkahuollon kautta myytävät vakiovuorot (Pohjolan Matka,
-  Eskelisen Lapin Linjat, Savonlinja, Koiviston Auto, Ingves & Svanbäck ym.), joiden
-  reitti ulottuu yli 100 km:n päähän
+- **Muut bussiyhtiöt**: kaikki valtakunnallisen koonnin kuntien väliset bussilinjat,
+  joiden pituus on yli 30 km (Pohjolan Matka, Eskelisen Lapin Linjat, Savonlinja,
+  Matka-Kyllönen, Wiimax ym.)
+
+Paikallisliikenne (kaupunkien sisäiset linjat) lisätään myöhemmin.
+
+## Bussien luokittelu
+
+Datassa ei ole valmista kauko-, seutu- tai paikallisliikenteen luokitusta, eikä
+liikennöitsijä kerro sitä (sama yhtiö ajaa usein molempia). Linjat luokitellaan
+siksi selaimessa pituuden (tietä pitkin) ja pysäkkitiheyden perusteella:
+
+| Ryhmä | Ehto (oletus) | Esimerkkejä |
+|---|---|---|
+| Kaukobussit | enintään 0,4 pysäkkiä/km **tai** vähintään 150 km | OnniBus, FlixBus, Rovaniemi–Ivalo |
+| Seutubussit | muut, vähintään 40 km | Jyväskylä–Keuruu, Kajaani–Kuhmo |
+| Lyhyet bussilinjat | alle 40 km (oletuksena piilossa) | Mänttä–Keuruu |
+
+Pikavuoro pysähtyy tyypillisesti 0,02–0,25 kertaa kilometrillä, seutuvuoro lähes
+joka kilometrillä. Käyttäjä voi säätää rajoja sivun suodattimista
+("Bussien luokittelurajat"); valinnat tallentuvat selaimeen. Oletusrajat ovat
+`scripts/feeds.json`-tiedoston kohdassa `classification`.
 
 Sivu on täysin staattinen (`index.html`, `app.js`, `style.css`, `data/routes.json`),
 joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
@@ -48,8 +66,9 @@ Datan siivous ja linjojen muodostus:
 1. **Junat** ryhmitellään liikennetyypin ja päätepysäkkien mukaan (suunnasta riippumatta),
    ja samojen päätepisteiden vuorot jaetaan reittikäytäviin välipysäkkien perusteella
    (esim. *Helsinki – Tampere – Oulu* ja *Helsinki – Pieksämäki – Oulu*).
-2. **Bussit** ryhmitellään liikennöitsijän reittinimen mukaan
-   (esim. OB4 *Helsinki – Jyväskylä – Oulu – Rovaniemi*), molemmat suunnat yhdessä.
+2. **Bussit** ryhmitellään liikennöitsijän reittinimen päätepaikkakuntien mukaan
+   (molemmat suunnat yhdessä) ja jaetaan reittikäytäviin kuten junat. Saman reittinimen
+   versiot, esim. pikavuoro ja kaikilla pysäkeillä pysähtyvä vuoro, ovat yksi linja.
 3. Bussipysäkkien laiturit ja tien eri puolten pysäkit yhdistetään (sama nimi ilman
    laiturinumeroa tai suuntakirjainta, alle 600 m etäisyys).
 4. Pysäkkien nimistä puuttuu usein paikkakunta ("Linja-autoasema T"). Se päätellään
@@ -57,7 +76,9 @@ Datan siivous ja linjojen muodostus:
    pysäkit lähimmän tunnetun pysäkin paikkakunnan (alle 12 km).
 5. Linjalle valitaan yleisin pysähdysjärjestys ja sen reittiviiva.
 6. Pois jätetään satunnaiset poikkeusvariantit (alle 14 liikennöintipäivää eikä liikennettä
-   viitepäivänä) ja liian lyhyet linjat (`min_km`).
+   viitepäivänä) ja liian lyhyet linjat (`min_km`, mitattuna pysäkkien kautta).
+7. Jokaiselle linjalle tallennetaan pituus tietä pitkin (`km`) ja pysäkkitiheys
+   (`density`) selaimen luokittelua varten.
 
 ### Käsikorjaukset
 

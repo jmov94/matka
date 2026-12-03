@@ -325,7 +325,9 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             continue  # rengaslinjat eivät ole kaukoliikennettä
         route = trip["route"]
         if by_route_name and len(route["parts"]) >= 2:
-            ends = min(route["parts"], route["parts"][::-1])
+            # Reittinimen päätepaikkakunnat suunnasta riippumatta. Eri välietappien
+            # versiot ("A - B - C", "A - C") erotellaan alla pysäkkien perusteella.
+            ends = tuple(sorted((route["parts"][0], route["parts"][-1])))
         else:
             ends = frozenset((a, b))
         groups[(route["op"]["id"], route["cat"]["group"], ends)].append(tid)
@@ -335,15 +337,22 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
     lines = []
     needed_shapes = set()
     for (op_id, group, ends), tids in groups.items():
-        subs = [tids] if isinstance(ends, tuple) else split_corridors(tids, trips)
+        subs = split_corridors(tids, trips)
+        if isinstance(ends, tuple):
+            # Bussit: saman reittinimen käytävät ovat sama linja (esim. pikavuoro ja
+            # kaikilla pysäkeillä pysähtyvä vuoro), vaikka pysäkit poikkeavat.
+            by_title = defaultdict(list)
+            for sub in subs:
+                names = Counter(frozenset(trips[t]["route"]["parts"]) for t in sub)
+                by_title[names.most_common(1)[0][0]].extend(sub)
+            subs = list(by_title.values())
         for sub in subs:
             seqs = Counter(tuple(s for _, s, _ in trips[t]["stops"]) for t in sub)
             best_seq = max(seqs.items(), key=lambda kv: (kv[1], len(kv[0])))[0]
             rep_trip = next(trips[t] for t in sub if tuple(s for _, s, _ in trips[t]["stops"]) == best_seq)
             op = rep_trip["route"]["op"]
-            origin = stations[best_seq[0]]
-            reach = max(haversine_km(origin, stations[s]) for s in best_seq)
-            if reach < op.get("min_km", 0):
+            path_km = sum(haversine_km(stations[a], stations[b]) for a, b in zip(best_seq, best_seq[1:]))
+            if path_km < op.get("min_km", 0):
                 continue
             shape_counts = Counter(trips[t]["shape"] for t in sub
                                    if tuple(s for _, s, _ in trips[t]["stops"]) == best_seq
@@ -351,7 +360,14 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             shape_id = shape_counts.most_common(1)[0][0] if shape_counts else None
             if shape_id:
                 needed_shapes.add(shape_id)
-            title = list(rep_trip["route"]["parts"]) if isinstance(ends, tuple) else None
+            if isinstance(ends, tuple):
+                # Nimeksi käytävän yleisin reittinimi, kirjoitettuna edustavan vuoron suuntaan
+                names = Counter(trips[t]["route"]["parts"] for t in sub)
+                title = list(max(names, key=lambda n: (names[n], len(n))))
+                if title[0] != rep_trip["route"]["parts"][0]:
+                    title.reverse()
+            else:
+                title = None
             lines.append({"op": op, "group": group, "tids": sub, "seq": list(best_seq),
                           "shape": shape_id, "title": title})
 
@@ -386,7 +402,9 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
                       or stations[seq[-1]].get("town") == title[0]):
             title = title[::-1]  # reittinimi on kirjoitettu vastakkaiseen suuntaan
         first, last = seq[0], seq[-1]
-        pts = [(round(a, 5), round(b, 5)) for a, b in rdp(pts, 0.0004)]
+        length_km = sum(haversine_km({"lat": a[0], "lon": a[1]}, {"lat": b[0], "lon": b[1]})
+                        for a, b in zip(pts, pts[1:]))
+        pts = [(round(a, 4), round(b, 4)) for a, b in rdp(pts, feed.get("simplify", 0.0004))]
 
         served = set()
         cats = Counter()
@@ -417,9 +435,11 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
             "types": [c for c, _ in cats.most_common()],
             "name": " – ".join(title) if title else f"{stations[first]['n']} – {stations[last]['n']}",
             "stops": [f"{fid}:{s}" for s in seq],
-            "served": sorted(f"{fid}:{s}" for s in served),
+            "extra": sorted(f"{fid}:{s}" for s in served - set(seq)),
             "shape": [list(p) for p in pts],
             "deps": {d: [fmt_minutes(m) for m in sorted(v)] for d, v in deps.items()},
+            "km": round(length_km),
+            "density": round(len(seq) / length_km, 3) if length_km else 0,
             "days": len(run_days),
             "period": [min(run_days).isoformat(), max(run_days).isoformat()] if run_days else None,
             "codes": sorted(names, key=lambda n: (len(n), n)),
@@ -451,7 +471,7 @@ def build_feed(feed: dict, zip_path: Path, ref_date: dt.date | None):
 
 def add_via_names(lines: list[dict], stations: dict, fid: str) -> None:
     """Samannimisille linjoille lisätään välietappi ("A – X – B") ja yksilöivä id."""
-    hub = Counter(s for ln in lines for s in ln["served"])
+    hub = Counter(s for ln in lines for s in ln["stops"] + ln["extra"])
     by_name = defaultdict(list)
     for ln in lines:
         by_name[(ln["op"], ln["group"], ln["name"])].append(ln)
@@ -543,6 +563,8 @@ def main():
     ref_date = dt.date.fromisoformat(args.date) if args.date else None
 
     result = {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+              "classification": {k: v for k, v in config.get("classification", {}).items()
+                                 if not k.startswith("_")},
               "refDate": None, "sources": [], "operators": {}, "stations": {}, "lines": []}
     for feed in config["feeds"]:
         if args.only and feed["id"] not in args.only:

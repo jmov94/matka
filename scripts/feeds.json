@@ -1,5 +1,11 @@
 {
   "_comment": "GTFS-lähteet, joista data/routes.json rakennetaan. Lisää uusi syöte tähän ja aja scripts/build_data.py. Kunkin syötteen 'operators'-listasta valitaan ensimmäinen, jonka 'agencies' sisältää reitin liikennöitsijän ('*' = kaikki loput). 'min_km' = linjan pysäkkien vähimmäisetäisyys lähtöpysäkistä, jolla linja lasketaan kaukoliikenteeksi.",
+  "classification": {
+    "_comment": "Bussilinjojen luokittelun oletusrajat. Selain luokittelee linjat näillä, ja käyttäjä voi säätää niitä sivulla. Kaukobussi: pysäkkitiheys enintään express_density pysäkkiä/km TAI pituus vähintään long_km. Seutubussi: muut, joiden pituus on vähintään regional_km. Lyhyemmät = paikallisliikenne (ei vielä datassa).",
+    "express_density": 0.4,
+    "long_km": 150,
+    "regional_km": 40
+  },
   "feeds": [
     {
       "id": "vr",
@@ -30,14 +36,15 @@
       "mode": "bus",
       "route_types": [3, 200, 201, 202, 700, 701, 702],
       "merge_stops": true,
+      "simplify": 0.0008,
       "group_by": "route_name",
       "operators": [
         { "id": "onnibus", "name": "OnniBus", "url": "https://www.onnibus.com", "color": "#d6247a",
-          "agencies": ["OnniBus", "Onnibus.com Oy"], "group": "Kaukobussit", "type": "OnniBus", "min_km": 30 },
+          "agencies": ["OnniBus", "Onnibus.com Oy"], "group": "Kaukobussit", "type": "OnniBus", "min_km": 20 },
         { "id": "flixbus", "name": "FlixBus", "url": "https://www.flixbus.fi", "color": "#f26b1d",
-          "agencies": ["FlixBus Finland Oy"], "group": "Kaukobussit", "type": "FlixBus", "min_km": 30 },
-        { "id": "muut", "name": "Muut kaukobussit", "url": "https://www.matkahuolto.fi", "color": "#3b6fd1",
-          "agencies": "*", "group": "Kaukobussit", "type": "", "min_km": 100, "show_agency": true }
+          "agencies": ["FlixBus Finland Oy"], "group": "Kaukobussit", "type": "FlixBus", "min_km": 20 },
+        { "id": "muut", "name": "Muut bussiyhtiöt", "url": "https://www.matkahuolto.fi", "color": "#3b6fd1",
+          "agencies": "*", "group": "Kaukobussit", "type": "", "min_km": 30, "show_agency": true }
       ]
     }
   ]

@@ -7,7 +7,13 @@
     "Kaukojunat": { weight: 4, dashArray: null },
     "Taajamajunat": { weight: 3, dashArray: "6 6" },
     "Kaukobussit": { weight: 3, dashArray: null },
+    "Seutubussit": { weight: 2, dashArray: null },
+    "Lyhyet bussilinjat": { weight: 1.5, dashArray: null },
   };
+  // Ryhmien järjestys suodattimissa. Lyhyet linjat ovat oletuksena piilossa.
+  const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat"];
+  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat"]);
+  const CLASS_KEY = "matka.luokittelu";
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
 
@@ -17,6 +23,7 @@
     groups: new Set(),
     onlyRunning: true,
     query: "",
+    limits: null, // bussien luokittelurajat (data.classification + käyttäjän muutokset)
     selected: null, // { type: "line"|"station", id }
   };
 
@@ -51,7 +58,11 @@
     state.data = data;
     data.lineById = new Map(data.lines.map((l) => [l.id, l]));
     data.linesByStation = new Map();
+    state.limits = loadLimits();
     for (const l of data.lines) {
+      l.served = [...l.stops, ...l.extra];
+      l.baseGroup = l.group;
+      l.group = classify(l);
       l.total = l.deps.fwd.length + l.deps.back.length;
       l.search = norm([l.name, ...l.types, ...l.codes, l.agency || "", ...l.stops.map((s) => data.stations[s].n), data.operators[l.op].name].join(" "));
       for (const s of l.served) {
@@ -73,7 +84,8 @@
     data.lines.sort((a, b) => opOrder.indexOf(a.op) - opOrder.indexOf(b.op)
       || a.group.localeCompare(b.group, "fi") || a.name.localeCompare(b.name, "fi"));
     for (const op of Object.keys(data.operators)) state.ops.add(op);
-    for (const l of data.lines) state.groups.add(l.group);
+    for (const g of GROUP_ORDER) if (!HIDDEN_BY_DEFAULT.has(g)) state.groups.add(g);
+    for (const l of data.lines) if (!GROUP_ORDER.includes(l.group)) state.groups.add(l.group);
 
     buildFilters();
     drawLines();
@@ -81,6 +93,83 @@
     renderSources();
     readHash();
     refresh();
+  }
+
+  // ------------------------------------------------------ classification
+
+  // Junien ryhmä tulee datasta. Bussit luokitellaan rajojen perusteella:
+  // pikavuoromainen (harvat pysäkit) tai hyvin pitkä linja on kaukobussi,
+  // muut vähintään seuturajan mittaiset seutubusseja ja loput lyhyitä linjoja.
+  function classify(l) {
+    if (l.mode !== "bus") return l.baseGroup;
+    const c = state.limits;
+    if (l.density <= c.express_density || l.km >= c.long_km) return "Kaukobussit";
+    if (l.km >= c.regional_km) return "Seutubussit";
+    return "Lyhyet bussilinjat";
+  }
+
+  function loadLimits() {
+    const defaults = { express_density: 0.4, long_km: 150, regional_km: 40, ...state.data.classification };
+    try {
+      const saved = JSON.parse(localStorage.getItem(CLASS_KEY) || "{}");
+      for (const k of Object.keys(defaults)) if (typeof saved[k] === "number") defaults[k] = saved[k];
+    } catch { /* virheellinen tallennus: käytetään oletuksia */ }
+    return defaults;
+  }
+
+  const LIMIT_FIELDS = [
+    { key: "express_density", label: "Pikavuoro: enintään", unit: "pysäkkiä/km", min: 0.05, max: 1.5, step: 0.05,
+      help: "Linja, jolla on näin harvassa pysäkkejä, on kaukobussi pituudesta riippumatta." },
+    { key: "long_km", label: "Pitkä linja: vähintään", unit: "km", min: 50, max: 400, step: 10,
+      help: "Näin pitkä linja on kaukobussi, vaikka se pysähtyisi usein (esim. Lapin linjat)." },
+    { key: "regional_km", label: "Seutulinja: vähintään", unit: "km", min: 30, max: 150, step: 5,
+      help: "Lyhyemmät linjat luokitellaan lyhyiksi bussilinjoiksi (oletuksena piilossa)." },
+  ];
+
+  function buildLimitControls() {
+    const el = $("limit-controls");
+    el.innerHTML = LIMIT_FIELDS.map((f) => `
+      <label class="limit" title="${esc(f.help)}">
+        <span>${esc(f.label)} <output data-out="${f.key}"></output> ${esc(f.unit)}</span>
+        <input type="range" data-limit="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">
+      </label>`).join("") + `<p class="note">Rajat tallentuvat tähän selaimeen.</p>
+      <button type="button" id="limit-reset" class="small">Palauta oletukset</button>`;
+    syncLimitControls();
+    el.addEventListener("input", (e) => {
+      const key = e.target.dataset.limit;
+      if (!key) return;
+      state.limits[key] = Number(e.target.value);
+      localStorage.setItem(CLASS_KEY, JSON.stringify(state.limits));
+      syncLimitControls();
+      reclassify();
+    });
+    $("limit-reset").addEventListener("click", () => {
+      localStorage.removeItem(CLASS_KEY);
+      state.limits = loadLimits();
+      syncLimitControls();
+      reclassify();
+    });
+  }
+
+  function syncLimitControls() {
+    for (const f of LIMIT_FIELDS) {
+      document.querySelector(`[data-limit="${f.key}"]`).value = state.limits[f.key];
+      document.querySelector(`[data-out="${f.key}"]`).textContent =
+        String(state.limits[f.key]).replace(".", ",");
+    }
+  }
+
+  function reclassify() {
+    for (const l of state.data.lines) l.group = classify(l);
+    updateGroupCounts();
+    refresh();
+  }
+
+  function updateGroupCounts() {
+    for (const el of document.querySelectorAll("[data-group-count]")) {
+      const g = el.dataset.groupCount;
+      el.textContent = `(${state.data.lines.filter((l) => l.group === g).length})`;
+    }
   }
 
   // ------------------------------------------------------------- filters
@@ -92,14 +181,21 @@
           <span class="swatch" style="color:${esc(op.color)}"></span>${esc(op.name)}
           <span class="note">(${data.lines.filter((l) => l.op === op.id).length})</span></label>`)
       .join("");
-    const groups = [...state.groups];
+    const present = new Set(data.lines.map((l) => l.baseGroup));
+    const hasBus = data.lines.some((l) => l.mode === "bus");
+    const groups = [...GROUP_ORDER.filter((g) => present.has(g) || (hasBus && g.includes("bus"))),
+      ...[...present].filter((g) => !GROUP_ORDER.includes(g))];
     $("group-filters").innerHTML = groups
       .map((g) => {
         const st = GROUP_STYLE[g] || DEFAULT_STYLE;
-        return `<label class="check"><input type="checkbox" data-group="${esc(g)}" checked>
-          <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:#555"></span>${esc(g)}</label>`;
+        return `<label class="check"><input type="checkbox" data-group="${esc(g)}" ${state.groups.has(g) ? "checked" : ""}>
+          <span class="swatch ${st.dashArray ? "dashed" : ""}" style="color:#555;height:${Math.max(2, st.weight)}px"></span>${esc(g)}
+          <span class="note" data-group-count="${esc(g)}"></span></label>`;
       })
       .join("");
+    updateGroupCounts();
+    if (hasBus) buildLimitControls();
+    else $("limits").hidden = true;
 
     $("filters").addEventListener("change", (e) => {
       const t = e.target;
@@ -193,7 +289,14 @@
     // Asemat: näytetään näkyvien linjojen asemat
     const visibleStations = new Set();
     const showMinor = map.getZoom() >= MINOR_STOP_ZOOM;
-    for (const l of visible) l.stops.forEach((s) => (showMinor || data.major.has(s)) && visibleStations.add(s));
+    for (const l of visible) {
+      if (showMinor) l.stops.forEach((s) => visibleStations.add(s));
+      else if (l.mode === "rail") l.stops.forEach((s) => visibleStations.add(s));
+      else if (l.group === "Kaukobussit") {
+        visibleStations.add(l.stops[0]);
+        visibleStations.add(l.stops[l.stops.length - 1]);
+      }
+    }
     if (selLine) data.lineById.get(selLine).stops.forEach((s) => visibleStations.add(s));
     if (selected?.type === "station") visibleStations.add(selected.id);
     const selStops = selLine ? new Set(data.lineById.get(selLine).served) : null;
@@ -337,7 +440,7 @@
       ? dirs.map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
       : `<p class="note">Ei vuoroja viitepäivänä ${esc(refDate)}.</p>`;
     const period = l.period ? `<p class="note">Liikennöi ${l.days} päivänä välillä ${esc(fmtDate(l.period[0]))}–${esc(fmtDate(l.period[1]))}.</p>` : "";
-    const extra = l.served.filter((s) => !l.stops.includes(s));
+    const extra = l.extra;
     const extraHtml = extra.length
       ? `<p class="note">Osa vuoroista pysähtyy myös: ${extra.map((s) => stationLink(s)).join(", ")}</p>`
       : "";

@@ -107,3 +107,11 @@ legend { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; let
 }
 
 #detail details summary { cursor: pointer; margin: 6px 0; }
+
+#limits { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
+#limits summary { font-weight: 500; font-size: 0.85rem; padding: 4px 0; }
+.limit { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; font-size: 0.85rem; cursor: help; }
+.limit input { width: 100%; }
+.limit output { font-weight: 600; font-variant-numeric: tabular-nums; }
+button.small { font: inherit; font-size: 0.8rem; padding: 4px 10px; border: 1px solid #c9d1d8; border-radius: 6px; background: #fff; cursor: pointer; }
+button.small:hover { background: var(--hover); }
