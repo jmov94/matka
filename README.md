@@ -2,7 +2,8 @@
 
 Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
 
-- **VR**: kaukojunat (Pendolino, InterCity, yöjunat) ja taajamajunat
+- **VR**: kaukojunat (Pendolino, InterCity, yöjunat), taajamajunat ja lähijunat
+  (kirjaintunnuksittain, esim. "R Helsinki – Tampere")
 - **OnniBus** ja **FlixBus**
 - **Wiimax** (sisältää syksyllä 2026 ostetun Eskelisen Lapin Linjat), **Pohjolan Matka**,
   **Koiviston Auto** (OnniBusin omistaja, siksi samalla värillä) ja **Savonlinja** omina
@@ -11,7 +12,9 @@ Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
   bussilinjat, joiden pituus on yli 30 km (noin 90 yhtiötä). Yksittäisiä yhtiöitä voi
   valita ja piilottaa suodattimen lisäasetusten "Yhtiöt"-listasta.
 
-Paikallisliikenne (kaupunkien sisäiset linjat) lisätään myöhemmin.
+- **Lähiliikenne** (oletuksena piilossa): 21 kaupunkiseudun bussit, raitiovaunut, metro ja
+  lautat Digitransitin alueellisista syötteistä. Lähiliikenteestä näytetään vuoromäärät
+  päivittäin, ei lähtöaikoja.
 
 ## Bussien luokittelu
 
@@ -56,6 +59,9 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
   aikatauluja, Finavian kausittaisesta reittilistasta (`scripts/flights.json`, päivitetään
   käsin kauden vaihtuessa). Lentoasema yhdistetään lähellä olevaan lentoasemapysäkkiin,
   jolloin aseman tiedoissa näkyvät myös kentälle kulkevat bussit.
+- Lähiliikenne: jokainen alue on oma tiedostonsa (`data/local/<alue>.json`), joka ladataan
+  vasta, kun Lähiliikenne on valittu ja kartta on zoomattu alueen kohdalle. Raitiovaunut,
+  metro ja lautat omilla väreillään; pysäkit näkyvät vasta läheltä.
 - Esc sulkee valitun linjan tai aseman
 - Päivävalitsin: lähtöajat ja vuoromäärät valitulle päivälle noin vuodeksi eteenpäin.
   Linja näkyy, jos se liikennöi valitun kalenteriviikon (ma–su) aikana.
@@ -92,6 +98,19 @@ Linjalle tallennetaan sen erilaiset aikataulut (`tt`) kerran ja päiväkohtainen
 data on vain noin 5 % suurempi kuin yhden päivän. `open` merkitsee linjat, joille selain saa
 arvioida vuorot julkaistujen aikataulujen jälkeen; selvät kausilinjat (alkavat vasta
 myöhemmin tai liikennöivät alle 14 päivää) eivät saa sitä.
+
+### Lähiliikenne
+
+```bash
+DIGITRANSIT_API_KEY=... python3 scripts/build_local.py
+```
+
+Ajetaan `build_data.py`:n jälkeen (käyttää samaa aikaikkunaa). Alueet luetellaan
+`scripts/local_feeds.json`-tiedostossa; tulos on `data/local/<alue>.json` ja hakemisto
+`data/local/index.json`. Jokainen GTFS-reitti on yksi linja (yleisin pysähdysjärjestys),
+ja sille tallennetaan vuoromäärät suunnittain (`"counts": true`, `tt` = `[meno, paluu]`).
+Kutsuliikenne ja koulukuljetukset jätetään pois. `--offline` ja `--only HSL tampere`
+toimivat kuten yllä.
 
 ### Automaattinen päivitys
 
@@ -158,7 +177,9 @@ Jokaiselle reitille valitaan ensimmäinen liikennöitsijä, jonka `agencies`-lis
 reitin GTFS-liikennöitsijän (`"*"` = kaikki loput). Liikennöitsijäkohtaisesti voi asettaa
 `min_km`, `group` (esim. `"Kaukobussit"`) ja `show_agency` (näytä alkuperäinen
 liikennöitsijä linjalla). Junille `categories` kertoo lyhytnimen alun perusteella
-vuorotyypin.
+vuorotyypin, ja `type_categories` GTFS-reittityypin perusteella (lähijunat).
+Lähiliikennealue lisätään `scripts/local_feeds.json`-tiedostoon Digitransitin syötteen
+tunnuksella.
 
 ## Lähteet ja lisenssit
 

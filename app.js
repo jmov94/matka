@@ -6,17 +6,22 @@
     // Linjaryhmän tyyli kartalla. Tuntemattomat ryhmät saavat oletustyylin.
     "Kaukojunat": { weight: 4, dashArray: null },
     "Taajamajunat": { weight: 3, dashArray: "6 6" },
+    "Lähijunat": { weight: 2.5, dashArray: null },
     "Kaukobussit": { weight: 3, dashArray: null },
     "Seutubussit": { weight: 2, dashArray: null },
     "Lyhyet bussilinjat": { weight: 1.5, dashArray: null },
+    "Lähiliikenne": { weight: 2, dashArray: null },
     "Lennot": { weight: 2, dashArray: null },
   };
   // Ryhmien järjestys suodattimissa. Lyhyet linjat ovat oletuksena piilossa.
-  const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat", "Lennot"];
-  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat", "Lennot"]);
+  const GROUP_ORDER = ["Kaukojunat", "Taajamajunat", "Lähijunat", "Kaukobussit", "Seutubussit", "Lyhyet bussilinjat",
+    "Lähiliikenne", "Lennot"];
+  const HIDDEN_BY_DEFAULT = new Set(["Lyhyet bussilinjat", "Lähiliikenne", "Lennot"]);
+  const LOCAL_STOP_ZOOM = 13; // lähiliikenteen pysäkit näkyvät vasta läheltä
+  const LOCAL_LOAD_ZOOM = 9; // lähiliikennealueet ladataan vasta, kun kartta on tätä lähempänä
   const CLASS_KEY = "matka.luokittelu";
   const FILTERS_KEY = "matka.suodattimet";
-  const MODES = [["rail", "Junat"], ["bus", "Bussit"], ["air", "Lennot"]];
+  const MODES = [["rail", "Junat"], ["bus", "Bussit"], ["local", "Lähi"], ["air", "Lennot"]];
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
   const STOP_RADIUS = 3.5;
@@ -74,22 +79,23 @@
 
   // ---------------------------------------------------------------- data
 
+  // Lähiliikenteen alueet (data/local/index.json) ladataan rinnalla; puuttuminen ei estä sivua.
+  const localIndex = fetch("data/local/index.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
   fetch("data/routes.json")
     .then((r) => {
       if (!r.ok) throw new Error(r.status);
       return r.json();
     })
-    .then(init)
+    .then(async (data) => init(data, await localIndex))
     .catch((err) => {
       $("line-list").innerHTML = `<li class="empty">Reittidatan lataus epäonnistui (${esc(err.message)}).</li>`;
     });
 
-  function init(data) {
-    state.data = data;
-    data.lineById = new Map(data.lines.map((l) => [l.id, l]));
-    data.linesByStation = new Map();
-    state.limits = loadLimits();
-    for (const l of data.lines) {
+  // Linjan esikäsittely (myös myöhemmin ladatuille lähiliikennealueille).
+  function prepareLines(lines) {
+    const { data } = state;
+    for (const l of lines) {
+      data.lineById.set(l.id, l);
       l.served = [...l.stops, ...l.extra];
       l.baseGroup = l.group;
       l.group = classify(l);
@@ -98,39 +104,94 @@
         if (!data.linesByStation.has(s)) data.linesByStation.set(s, []);
         data.linesByStation.get(s).push(l);
       }
-    }
-    // "Pääasemat" näkyvät kaikilla zoomaustasoilla, muut pysäkit vasta lähempää.
-    // Päätepysäkki näytetään kaukaa vain, jos lähellä (alle 3 km) ei ole pääpysäkkiä:
-    // esim. Kyrkstad (Virkkala) jää piiloon, kun Virkkalan linja-autoasema näkyy.
-    const mains = Object.values(data.stations).filter((s) => s.main);
-    const nearMain = (s) => mains.some((m) => Math.abs(m.lat - s.lat) < 0.03 && Math.abs(m.lon - s.lon) < 0.06
-      && map.distance([m.lat, m.lon], [s.lat, s.lon]) < 3000);
-    for (const l of data.lines) {
+      // Päätepysäkki näytetään kaukaa vain, jos lähellä (alle 3 km) ei ole pääpysäkkiä:
+      // esim. Kyrkstad (Virkkala) jää piiloon, kun Virkkalan linja-autoasema näkyy.
       l.ends = [l.stops[0], l.stops[l.stops.length - 1]].filter((id) => data.stations[id].main || !nearMain(data.stations[id]));
     }
-    data.major = new Set();
-    for (const l of data.lines) {
-      if (l.mode === "rail") l.stops.forEach((s) => data.major.add(s));
-      data.major.add(l.stops[0]);
-      data.major.add(l.stops[l.stops.length - 1]);
-    }
+  }
+
+  let mains = null;
+  function nearMain(s) {
+    mains ??= Object.values(state.data.stations).filter((m) => m.main);
+    return mains.some((m) => Math.abs(m.lat - s.lat) < 0.03 && Math.abs(m.lon - s.lon) < 0.06
+      && map.distance([m.lat, m.lon], [s.lat, s.lon]) < 3000);
+  }
+
+  function init(data, local) {
+    state.data = data;
+    data.lineById = new Map();
+    data.linesByStation = new Map();
+    state.limits = loadLimits();
+    prepareLines(data.lines);
+    // Lähiliikennealueet liikennöitsijöiksi (suodattimet), linjat ladataan tarvittaessa.
+    state.localAreas = local?.areas || [];
+    for (const a of state.localAreas) data.operators[a.operator.id] = { ...a.operator, count: a.lines, mode: "local" };
     const opOrder = Object.keys(data.operators);
     data.lines.sort((a, b) => opOrder.indexOf(a.op) - opOrder.indexOf(b.op)
       || a.group.localeCompare(b.group, "fi") || a.name.localeCompare(b.name, "fi"));
     for (const op of Object.keys(data.operators)) state.ops.add(op);
     for (const g of GROUP_ORDER) if (!HIDDEN_BY_DEFAULT.has(g)) state.groups.add(g);
     for (const l of data.lines) if (!GROUP_ORDER.includes(l.group)) state.groups.add(l.group);
+    if (state.localAreas.length) state.hasLocal = true;
     state.defaultGroups = new Set(state.groups);
 
     state.dayIdx = clampDay(dayIndex(todayIso()));
     computeDay();
     buildDayBar();
     buildFilters();
-    drawLines();
-    drawStations();
+    drawLines(data.lines);
+    drawStations(Object.keys(data.stations));
+    map.on("click", (e) => {
+      const near = nearestStation(e.containerPoint);
+      select(near ? { type: "station", id: near } : null);
+    });
+    map.on("zoomend", () => state.data && refresh());
+    map.on("moveend", () => state.data && loadLocalAreas());
     renderSources();
     readHash();
     refresh();
+  }
+
+  // Lähiliikenne: alueen tiedosto ladataan, kun Lähiliikenne on valittuna ja alue näkyy kartalla.
+  const localLoads = new Map(); // alueen id -> Promise
+  function loadLocalAreas() {
+    const on = state.groups.has("Lähiliikenne");
+    $("list-title").classList.toggle("zoomhint", on && map.getZoom() < LOCAL_LOAD_ZOOM && localLoads.size === 0);
+    if (!on || map.getZoom() < LOCAL_LOAD_ZOOM) return;
+    const view = map.getBounds().pad(0.2);
+    for (const a of state.localAreas) {
+      if (!a.bbox || !state.ops.has(a.operator.id)) continue;
+      if (view.intersects(L.latLngBounds([a.bbox[0], a.bbox[1]], [a.bbox[2], a.bbox[3]]))) loadLocalArea(a);
+    }
+  }
+
+  function loadLocalArea(a) {
+    if (localLoads.has(a.id)) return localLoads.get(a.id);
+    setLocalStatus(+1);
+    const p = fetch(a.file).then((r) => {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then((d) => {
+      const { data } = state;
+      Object.assign(data.stations, d.stations);
+      data.lines.push(...d.lines);
+      prepareLines(d.lines);
+      drawLines(d.lines);
+      drawStations(Object.keys(d.stations));
+      computeDay();
+      refresh();
+    }).catch((err) => {
+      localLoads.delete(a.id); // yritetään uudelleen seuraavalla kerralla
+      console.warn(`Lähiliikenne ${a.id}: ${err.message}`);
+    }).finally(() => setLocalStatus(-1));
+    localLoads.set(a.id, p);
+    return p;
+  }
+
+  let localPending = 0;
+  function setLocalStatus(delta) {
+    localPending += delta;
+    $("list-title").classList.toggle("loading", localPending > 0);
   }
 
   // ------------------------------------------------------ classification
@@ -227,14 +288,16 @@
     // Liikennöitsijät kulkumuodoittain omille riveilleen (Junat / Bussit / Lennot).
     const opMode = {};
     for (const l of data.lines) opMode[l.op] ??= l.mode;
+    for (const op of Object.values(data.operators)) if (op.mode) opMode[op.id] = op.mode; // lähiliikennealueet
     $("operator-filters").innerHTML = MODES.filter(([m]) => Object.values(opMode).includes(m))
       .map(([m, label]) => `<div class="op-row" data-mode="${m}"><span class="mode">${label}</span><div class="chips">${
         Object.values(data.operators).filter((op) => opMode[op.id] === m)
-          .map((op) => chip("data-op", op.id, op.name, data.lines.filter((l) => l.op === op.id).length,
+          .map((op) => chip("data-op", op.id, op.name, op.count ?? data.lines.filter((l) => l.op === op.id).length,
             `<span class="dot${m === "rail" ? " rail" : ""}" style="background:${esc(op.color)}"></span>`, true, soloHint))
           .join("")}</div></div>`)
       .join("");
     const present = new Set(data.lines.map((l) => l.baseGroup));
+    if (state.hasLocal) present.add("Lähiliikenne");
     const hasBus = data.lines.some((l) => l.mode === "bus");
     const groups = [...GROUP_ORDER.filter((g) => present.has(g) || (hasBus && g.includes("bus"))),
       ...[...present].filter((g) => !GROUP_ORDER.includes(g))];
@@ -358,7 +421,8 @@
     for (const b of document.querySelectorAll(".chip[data-group]")) b.setAttribute("aria-pressed", state.groups.has(b.dataset.group));
     // Kulkumuodon liikennöitsijärivi piiloon, kun yksikään sen liikennetyypeistä ei ole valittuna.
     for (const row of document.querySelectorAll(".op-row")) {
-      row.hidden = !state.data.lines.some((l) => l.mode === row.dataset.mode && state.groups.has(l.group));
+      row.hidden = row.dataset.mode === "local" ? !state.groups.has("Lähiliikenne")
+        : !state.data.lines.some((l) => l.mode === row.dataset.mode && state.groups.has(l.group));
     }
   }
 
@@ -388,12 +452,12 @@
   // ----------------------------------------------------------------- map
 
   function lineColor(l) {
-    return state.data.operators[l.op].color;
+    return l.color || state.data.operators[l.op].color; // lähiliikenteessä raitiovaunu/metro/lautta omilla väreillään
   }
 
-  function drawLines() {
+  function drawLines(lines) {
     // Pitkät linjat ensin, jotta lyhyet jäävät päälle ja ovat klikattavissa.
-    const sorted = [...state.data.lines].sort((a, b) => b.shape.length - a.shape.length);
+    const sorted = [...lines].sort((a, b) => b.shape.length - a.shape.length);
     for (const l of sorted) {
       const st = GROUP_STYLE[l.group] || DEFAULT_STYLE;
       const pl = L.polyline(l.shape, {
@@ -418,9 +482,10 @@
     }
   }
 
-  function drawStations() {
+  function drawStations(ids) {
     const { data } = state;
-    for (const [id, s] of Object.entries(data.stations)) {
+    for (const id of ids) {
+      const s = data.stations[id];
       const m = L.circleMarker([s.lat, s.lon], { ...(s.main ? STOP_STYLE.main : STOP_STYLE.minor), fillOpacity: 1 });
       m.bindTooltip(s.main ? `<strong>${esc(s.n)}</strong>` : esc(s.n), { direction: "top", offset: [0, s.main ? -6 : -4] });
       m.on("click", (e) => {
@@ -448,11 +513,6 @@
         hubs.set(id, { links, bays });
       }
     }
-    map.on("click", (e) => {
-      const near = nearestStation(e.containerPoint);
-      select(near ? { type: "station", id: near } : null);
-    });
-    map.on("zoomend", () => state.data && refresh());
   }
 
   // Lähin näkyvä asema klikkauspisteen lähellä (kosketusnäytöllä väljempi raja).
@@ -479,6 +539,7 @@
 
   function refresh() {
     const { data, selected } = state;
+    loadLocalAreas();
     // Haku rajaa myös kartan: "jkl oulu" näyttää vain linjat, jotka kulkevat molempien kautta.
     const words = state.query ? queryWords(state.query) : null;
     const visible = data.lines.filter((l) => isVisible(l) && (!words || lineMatches(l, words)));
@@ -511,8 +572,11 @@
     const visibleStations = new Set();
     const showMinor = map.getZoom() >= MINOR_STOP_ZOOM;
     const showMain = map.getZoom() >= MAIN_ZOOM;
+    const showLocal = map.getZoom() >= LOCAL_STOP_ZOOM;
     for (const l of visible) {
-      if (showMinor || l.mode === "air") l.stops.forEach((s) => visibleStations.add(s));
+      if (l.mode === "local") {
+        if (showLocal) l.stops.forEach((s) => visibleStations.add(s));
+      } else if (showMinor || l.mode === "air") l.stops.forEach((s) => visibleStations.add(s));
       else if (showMain && l.mode === "bus") {
         l.stops.forEach((s) => data.stations[s].main && visibleStations.add(s));
         l.ends.forEach((s) => visibleStations.add(s));
@@ -768,6 +832,12 @@
     return { tt: k >= 0 ? l.tt[k] : null, est: false };
   }
 
+  // Vuoromäärä: lähiliikenteessä tallennettu suoraan lukuina ([meno, paluu]), muuten lähtöaikoina.
+  function tripCount(l, tt) {
+    if (!tt) return 0;
+    return l.counts ? tt[0] + tt[1] : tt[0].length + tt[1].length;
+  }
+
   function computeDay() {
     const i = state.dayIdx;
     const monday = i - (i % 7); // ikkuna alkaa maanantaista
@@ -780,7 +850,7 @@
         continue;
       }
       l.today = ttAt(l, i);
-      l.total = l.today.tt ? l.today.tt[0].length + l.today.tt[1].length : 0;
+      l.total = tripCount(l, l.today.tt);
       l.weekDays = [];
       for (let k = 0; k < 7; k++) if (ttAt(l, monday + k).tt) l.weekDays.push(k);
     }
@@ -962,7 +1032,11 @@
     const last = data.stations[l.stops[l.stops.length - 1]].n;
     const i = state.dayIdx;
     const { tt, est } = l.today;
-    const deps = tt
+    const deps = tt && l.counts
+      ? `<p>${[[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]]
+        .map(([label, n]) => `<strong>${esc(label)}</strong>: ${n} vuoroa`).join("<br>")}</p>
+        <p class="note">Lähiliikenteestä näytetään vain vuoromäärät. Lähtöajat löytyvät liikennöitsijän reittioppaasta.</p>`
+      : tt
       ? [[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]]
         .map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
       : `<p class="note">Ei vuoroja ${esc(dayLabel(i))}${l.weekDays.length ? `; tällä viikolla ${esc(weekText(l))}` : ""}.</p>`;
@@ -975,7 +1049,7 @@
     const weekStrip = `<div class="week-strip" role="group" aria-label="Viikonpäivä">${[0, 1, 2, 3, 4, 5, 6].map((k) => {
       const j = monday + k;
       const d = ttAt(l, j);
-      const n = d.tt ? d.tt[0].length + d.tt[1].length : 0;
+      const n = tripCount(l, d.tt);
       const out = j < 0 || j >= state.data.window.days;
       return `<button type="button" data-day="${j}" ${j === i ? 'aria-current="date"' : ""} ${out ? "disabled" : ""}
         class="${n ? "" : "none"} ${d.est && n ? "est" : ""}" title="${esc(dayLabel(j))}${d.est ? " (arvio)" : ""}"><span>${WEEKDAYS[k]} ${out ? "" : isoDate(dayIso(j)).getDate() + "."}</span><b>${n || "–"}</b></button>`;
@@ -996,7 +1070,7 @@
         ${l.types.filter((t) => t !== op.name).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
         <span class="tag">${esc(l.group)}</span>
       </div>
-      <h2>Lähdöt lähtöasemalta, viikko ${esc(weekRange())}</h2>
+      <h2>${l.counts ? "Vuorot" : "Lähdöt lähtöasemalta"}, viikko ${esc(weekRange())}</h2>
       ${weekStrip}
       ${estNote}
       ${deps}
@@ -1027,7 +1101,7 @@
     const item = (l) => `<li><button class="linklike" data-line="${esc(l.id)}">${esc(l.name)}</button>
         <span class="note"> · ${esc(metaLine(l))} · ${dayCount(l)}</span></li>`;
     const ul = (ls) => `<ul class="station-lines">${ls.map(item).join("")}</ul>`;
-    const parts = [["Junat", "rail"], ["Bussit", "bus"], ["Lennot", "air"]]
+    const parts = [["Junat", "rail"], ["Bussit", "bus"], ["Lähiliikenne", "local"], ["Lennot", "air"]]
       .map(([h, m]) => [h, lines.filter((l) => l.mode === m)]).filter(([, ls]) => ls.length);
     if (parts.length < 2) return ul(lines);
     return parts.map(([h, ls]) => `<h2>${h} (${ls.length})</h2>${ul(ls)}`).join("");
@@ -1035,7 +1109,7 @@
 
   function stopList(l, color) {
     const list = (stops) => `<ol style="--c:${esc(color)}">${stops.map((s) => `<li${state.data.stations[s]?.main ? ' class="main"' : ""}>${stationLink(s)}</li>`).join("")}</ol>`;
-    if (l.stops.length <= 25) return list(l.stops);
+    if (l.stops.length <= 25 || l.mode === "local") return list(l.stops);
     // Pitkillä linjoilla näytetään ensin vain pääpysäkit: päätepysäkit, rautatieasemat ja
     // pysäkit, joiden nimi on kunta tai "kunta las / linja-autoasema / matkakeskus" (data: main).
     const major = l.stops.filter((s, i) => i === 0 || i === l.stops.length - 1
@@ -1073,6 +1147,9 @@
       const valid = s.validFrom ? ` (voimassa ${esc(fmtYmd(s.validFrom))}–${esc(fmtYmd(s.validTo))})` : "";
       return `<p>${esc(s.name || (op ? op.name : s.id))}: ${esc(s.attribution)}${valid}</p>`;
     });
+    if (state.localAreas.length) {
+      items.push(`<p>Lähiliikenne (${state.localAreas.length} aluetta, vuoromäärät): ${esc(state.localAreas[0].attribution)}</p>`);
+    }
     $("sources").innerHTML = `<p><strong>Lähteet</strong></p>${items.join("")}
       <p>Aikataulut ${esc(fmtDate(data.window.start))}–${esc(fmtDate(dayIso(data.window.days - 1)))}. Päivitetty ${esc(new Date(data.generated).toLocaleDateString("fi-FI"))}.</p>`;
   }
@@ -1105,8 +1182,18 @@
       let id = params.get(type);
       if (!id) continue;
       if (type === "station") id = state.data.aliases?.[id] || id; // matkakeskukseen yhdistetty pysäkki
-      const ok = type === "line" ? state.data.lineById.has(id) : id in state.data.stations;
-      if (ok) setTimeout(() => select({ type, id }, true), 0);
+      const has = () => (type === "line" ? state.data.lineById.has(id) : id in state.data.stations);
+      if (has()) setTimeout(() => select({ type, id }, true), 0);
+      else {
+        // Lähiliikenteen tunnus "ALUE:..." → ladataan alue ensin
+        const area = state.localAreas.find((a) => id.startsWith(`${a.id}:`));
+        if (area) {
+          state.groups.add("Lähiliikenne");
+          state.ops.add(area.operator.id);
+          syncChips();
+          loadLocalArea(area).then(() => has() && select({ type, id }, true));
+        }
+      }
     }
   }
 })();

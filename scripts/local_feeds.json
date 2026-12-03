@@ -1,0 +1,124 @@
+{
+  "_comment": "Lähiliikenteen GTFS-syötteet (Digitransit). scripts/build_local.py rakentaa jokaisesta alueesta oman tiedoston data/local/<id>.json ja hakemiston data/local/index.json. Selain lataa alueen vasta, kun lähiliikenne on valittu näkyviin ja alue on kartalla. Lähiliikenteestä tallennetaan vuoromäärät, ei lähtöaikoja. 'skip_route_types': kutsuliikenne (715) ja koulukuljetukset (712) jätetään pois.",
+  "url": "https://api.digitransit.fi/routing-data/v3/finland/{id}-gtfs.zip",
+  "api_key_env": "DIGITRANSIT_API_KEY",
+  "api_key_header": "digitransit-subscription-key",
+  "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+  "skip_route_types": [
+    712,
+    715
+  ],
+  "color": "#5c7a89",
+  "kinds": {
+    "_comment": "Kulkuvälineiden värit (GTFS route_type → laji). Bussit käyttävät alueen väriä.",
+    "0": {
+      "name": "Raitiovaunu",
+      "color": "#00985f"
+    },
+    "900": {
+      "name": "Raitiovaunu",
+      "color": "#00985f"
+    },
+    "1": {
+      "name": "Metro",
+      "color": "#ff6319"
+    },
+    "4": {
+      "name": "Lautta",
+      "color": "#00b9e4"
+    },
+    "1000": {
+      "name": "Lautta",
+      "color": "#00b9e4"
+    }
+  },
+  "areas": [
+    {
+      "id": "HSL",
+      "name": "HSL (Helsingin seutu)",
+      "url": "https://www.hsl.fi"
+    },
+    {
+      "id": "tampere",
+      "name": "Nysse (Tampereen seutu)",
+      "url": "https://www.nysse.fi"
+    },
+    {
+      "id": "FOLI",
+      "name": "Föli (Turun seutu)",
+      "url": "https://www.foli.fi"
+    },
+    {
+      "id": "OULU",
+      "name": "Oulun seudun joukkoliikenne"
+    },
+    {
+      "id": "LINKKI",
+      "name": "Linkki (Jyväskylän seutu)"
+    },
+    {
+      "id": "Lahti",
+      "name": "Lahden seudun joukkoliikenne"
+    },
+    {
+      "id": "Kuopio",
+      "name": "Kuopion seudun joukkoliikenne"
+    },
+    {
+      "id": "Joensuu",
+      "name": "Joensuun seudun joukkoliikenne"
+    },
+    {
+      "id": "Hameenlinna",
+      "name": "Hämeenlinnan seudun joukkoliikenne"
+    },
+    {
+      "id": "Kotka",
+      "name": "Kotkan seudun joukkoliikenne"
+    },
+    {
+      "id": "Kouvola",
+      "name": "Koutsi (Kouvola)"
+    },
+    {
+      "id": "Lappeenranta",
+      "name": "Lappeenrannan joukkoliikenne"
+    },
+    {
+      "id": "Mikkeli",
+      "name": "Mikkelin joukkoliikenne"
+    },
+    {
+      "id": "Vaasa",
+      "name": "Vaasan seudun joukkoliikenne"
+    },
+    {
+      "id": "Rovaniemi",
+      "name": "Linkkari (Rovaniemi)"
+    },
+    {
+      "id": "Kajaani",
+      "name": "Kajaanin seudun joukkoliikenne"
+    },
+    {
+      "id": "Salo",
+      "name": "Salon joukkoliikenne"
+    },
+    {
+      "id": "Pori",
+      "name": "Porin seudun joukkoliikenne"
+    },
+    {
+      "id": "Rauma",
+      "name": "Rauman joukkoliikenne"
+    },
+    {
+      "id": "Raasepori",
+      "name": "Raaseporin joukkoliikenne"
+    },
+    {
+      "id": "VARELY",
+      "name": "Varsinais-Suomen seutuliikenne"
+    }
+  ]
+}

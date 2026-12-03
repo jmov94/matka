@@ -1,0 +1,452 @@
+{
+ "window": {
+  "start": "2026-11-30",
+  "days": 364
+ },
+ "areas": [
+  {
+   "id": "HSL",
+   "name": "HSL (Helsingin seutu)",
+   "file": "data/local/HSL.json",
+   "lines": 476,
+   "bbox": [
+    59.98748,
+    24.01807,
+    60.73448,
+    25.66432
+   ],
+   "operator": {
+    "id": "lahi-HSL",
+    "name": "HSL (Helsingin seutu)",
+    "color": "#5c7a89",
+    "url": "https://www.hsl.fi"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20261202",
+   "validTo": "20270130",
+   "kb": 1417
+  },
+  {
+   "id": "tampere",
+   "name": "Nysse (Tampereen seutu)",
+   "file": "data/local/tampere.json",
+   "lines": 102,
+   "bbox": [
+    61.12932,
+    23.21569,
+    61.87946,
+    25.18222
+   ],
+   "operator": {
+    "id": "lahi-tampere",
+    "name": "Nysse (Tampereen seutu)",
+    "color": "#5c7a89",
+    "url": "https://www.nysse.fi"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "",
+   "validTo": "",
+   "kb": 389
+  },
+  {
+   "id": "FOLI",
+   "name": "Föli (Turun seutu)",
+   "file": "data/local/FOLI.json",
+   "lines": 139,
+   "bbox": [
+    60.01904,
+    21.32942,
+    60.74342,
+    23.51585
+   ],
+   "operator": {
+    "id": "lahi-FOLI",
+    "name": "Föli (Turun seutu)",
+    "color": "#5c7a89",
+    "url": "https://www.foli.fi"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "",
+   "validTo": "",
+   "kb": 511
+  },
+  {
+   "id": "OULU",
+   "name": "Oulun seudun joukkoliikenne",
+   "file": "data/local/OULU.json",
+   "lines": 94,
+   "bbox": [
+    64.76229,
+    24.5629,
+    65.37228,
+    26.15316
+   ],
+   "operator": {
+    "id": "lahi-OULU",
+    "name": "Oulun seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20261202",
+   "validTo": "20270606",
+   "kb": 348
+  },
+  {
+   "id": "LINKKI",
+   "name": "Linkki (Jyväskylän seutu)",
+   "file": "data/local/LINKKI.json",
+   "lines": 85,
+   "bbox": [
+    61.87451,
+    25.07286,
+    62.87133,
+    26.49416
+   ],
+   "operator": {
+    "id": "lahi-LINKKI",
+    "name": "Linkki (Jyväskylän seutu)",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260812",
+   "validTo": "20270606",
+   "kb": 359
+  },
+  {
+   "id": "Lahti",
+   "name": "Lahden seudun joukkoliikenne",
+   "file": "data/local/Lahti.json",
+   "lines": 109,
+   "bbox": [
+    60.67907,
+    25.00635,
+    61.35107,
+    26.07979
+   ],
+   "operator": {
+    "id": "lahi-Lahti",
+    "name": "Lahden seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20261124",
+   "validTo": "20270606",
+   "kb": 388
+  },
+  {
+   "id": "Kuopio",
+   "name": "Kuopion seudun joukkoliikenne",
+   "file": "data/local/Kuopio.json",
+   "lines": 56,
+   "bbox": [
+    62.62431,
+    26.40568,
+    63.33276,
+    28.47998
+   ],
+   "operator": {
+    "id": "lahi-Kuopio",
+    "name": "Kuopion seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260812",
+   "validTo": "20270606",
+   "kb": 273
+  },
+  {
+   "id": "Joensuu",
+   "name": "Joensuun seudun joukkoliikenne",
+   "file": "data/local/Joensuu.json",
+   "lines": 40,
+   "bbox": [
+    62.09528,
+    28.92544,
+    63.32553,
+    30.9367
+   ],
+   "operator": {
+    "id": "lahi-Joensuu",
+    "name": "Joensuun seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20261026",
+   "validTo": "20270331",
+   "kb": 201
+  },
+  {
+   "id": "Hameenlinna",
+   "name": "Hämeenlinnan seudun joukkoliikenne",
+   "file": "data/local/Hameenlinna.json",
+   "lines": 88,
+   "bbox": [
+    60.73298,
+    24.0555,
+    61.24061,
+    25.10754
+   ],
+   "operator": {
+    "id": "lahi-Hameenlinna",
+    "name": "Hämeenlinnan seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260812",
+   "validTo": "20270606",
+   "kb": 359
+  },
+  {
+   "id": "Kotka",
+   "name": "Kotkan seudun joukkoliikenne",
+   "file": "data/local/Kotka.json",
+   "lines": 107,
+   "bbox": [
+    60.43029,
+    26.53701,
+    60.75155,
+    27.36422
+   ],
+   "operator": {
+    "id": "lahi-Kotka",
+    "name": "Kotkan seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20261101",
+   "validTo": "20270106",
+   "kb": 361
+  },
+  {
+   "id": "Kouvola",
+   "name": "Koutsi (Kouvola)",
+   "file": "data/local/Kouvola.json",
+   "lines": 44,
+   "bbox": [
+    60.61374,
+    26.34626,
+    61.2536,
+    27.19523
+   ],
+   "operator": {
+    "id": "lahi-Kouvola",
+    "name": "Koutsi (Kouvola)",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260812",
+   "validTo": "20270606",
+   "kb": 199
+  },
+  {
+   "id": "Lappeenranta",
+   "name": "Lappeenrannan joukkoliikenne",
+   "file": "data/local/Lappeenranta.json",
+   "lines": 43,
+   "bbox": [
+    60.71316,
+    27.9368,
+    61.24119,
+    28.95257
+   ],
+   "operator": {
+    "id": "lahi-Lappeenranta",
+    "name": "Lappeenrannan joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20241104",
+   "validTo": "20801231",
+   "kb": 241
+  },
+  {
+   "id": "Mikkeli",
+   "name": "Mikkelin joukkoliikenne",
+   "file": "data/local/Mikkeli.json",
+   "lines": 43,
+   "bbox": [
+    61.32569,
+    26.47946,
+    62.15998,
+    28.18324
+   ],
+   "operator": {
+    "id": "lahi-Mikkeli",
+    "name": "Mikkelin joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20160101",
+   "validTo": "20271231",
+   "kb": 177
+  },
+  {
+   "id": "Vaasa",
+   "name": "Vaasan seudun joukkoliikenne",
+   "file": "data/local/Vaasa.json",
+   "lines": 43,
+   "bbox": [
+    62.98434,
+    21.51596,
+    63.15096,
+    22.14216
+   ],
+   "operator": {
+    "id": "lahi-Vaasa",
+    "name": "Vaasan seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260803",
+   "validTo": "20270606",
+   "kb": 140
+  },
+  {
+   "id": "Rovaniemi",
+   "name": "Linkkari (Rovaniemi)",
+   "file": "data/local/Rovaniemi.json",
+   "lines": 13,
+   "bbox": [
+    66.36801,
+    25.37224,
+    66.54663,
+    25.95269
+   ],
+   "operator": {
+    "id": "lahi-Rovaniemi",
+    "name": "Linkkari (Rovaniemi)",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20261019",
+   "validTo": "20270606",
+   "kb": 51
+  },
+  {
+   "id": "Kajaani",
+   "name": "Kajaanin seudun joukkoliikenne",
+   "file": "data/local/Kajaani.json",
+   "lines": 25,
+   "bbox": [
+    63.96316,
+    26.86528,
+    64.32803,
+    28.90295
+   ],
+   "operator": {
+    "id": "lahi-Kajaani",
+    "name": "Kajaanin seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20240101",
+   "validTo": "20270605",
+   "kb": 112
+  },
+  {
+   "id": "Salo",
+   "name": "Salon joukkoliikenne",
+   "file": "data/local/Salo.json",
+   "lines": 27,
+   "bbox": [
+    60.0943,
+    22.86564,
+    60.58468,
+    23.70222
+   ],
+   "operator": {
+    "id": "lahi-Salo",
+    "name": "Salon joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260601",
+   "validTo": "20261231",
+   "kb": 99
+  },
+  {
+   "id": "Pori",
+   "name": "Porin seudun joukkoliikenne",
+   "file": "data/local/Pori.json",
+   "lines": 52,
+   "bbox": [
+    61.38941,
+    21.41922,
+    61.68259,
+    22.59201
+   ],
+   "operator": {
+    "id": "lahi-Pori",
+    "name": "Porin seudun joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260810",
+   "validTo": "20270606",
+   "kb": 156
+  },
+  {
+   "id": "Rauma",
+   "name": "Rauman joukkoliikenne",
+   "file": "data/local/Rauma.json",
+   "lines": 24,
+   "bbox": [
+    60.95833,
+    21.46417,
+    61.1811,
+    21.84376
+   ],
+   "operator": {
+    "id": "lahi-Rauma",
+    "name": "Rauman joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260810",
+   "validTo": "20270606",
+   "kb": 76
+  },
+  {
+   "id": "Raasepori",
+   "name": "Raaseporin joukkoliikenne",
+   "file": "data/local/Raasepori.json",
+   "lines": 35,
+   "bbox": [
+    59.92769,
+    23.02753,
+    60.17666,
+    23.90941
+   ],
+   "operator": {
+    "id": "lahi-Raasepori",
+    "name": "Raaseporin joukkoliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260804",
+   "validTo": "20270606",
+   "kb": 109
+  },
+  {
+   "id": "VARELY",
+   "name": "Varsinais-Suomen seutuliikenne",
+   "file": "data/local/VARELY.json",
+   "lines": 128,
+   "bbox": [
+    60.01878,
+    21.20578,
+    62.13991,
+    23.76977
+   ],
+   "operator": {
+    "id": "lahi-VARELY",
+    "name": "Varsinais-Suomen seutuliikenne",
+    "color": "#5c7a89"
+   },
+   "attribution": "Fintraffic / Digitransit, CC BY 4.0",
+   "validFrom": "20260809",
+   "validTo": "20270606",
+   "kb": 602
+  }
+ ]
+}

@@ -400,7 +400,11 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if op is None:
             continue
         short = (r.get("route_short_name") or "").strip()
-        if categories:
+        type_cat = feed.get("type_categories", {}).get(r["route_type"])
+        if type_cat:
+            # Esim. lähijunat (reittityyppi 109): linjat kirjaintunnuksen mukaan (R, H, Z ...).
+            cat_info = {**type_cat, "by_short": True}
+        elif categories:
             cat = short.split(" ")[0] if short else r["route_type"]
             cat_info = categories.get(cat, {"name": cat, "group": "Muut"})
         else:
@@ -420,7 +424,8 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             "route": route,
             "service": r["service_id"],
             "shape": r.get("shape_id") or None,
-            "name": (r.get("trip_short_name") or "").strip() or route["short"],
+            "name": route["short"] if route["cat"].get("by_short")
+            else (r.get("trip_short_name") or "").strip() or route["short"],
             "stops": [],
         }
     print(f"[{fid}] {len(routes)} reittiä, {len(trips)} vuoroa", file=sys.stderr)
@@ -482,10 +487,13 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if len(trip["stops"]) < 2:
             continue
         a, b = trip["stops"][0][1], trip["stops"][-1][1]
-        if a == b:
-            continue  # rengaslinjat eivät ole kaukoliikennettä
         route = trip["route"]
-        if by_route_name and len(route["parts"]) >= 2:
+        by_short = route["cat"].get("by_short")
+        if a == b and not by_short:
+            continue  # rengaslinjat eivät ole kaukoliikennettä (lähijunien kehärata on)
+        if by_short:
+            ends = frozenset(("#" + route["short"],))  # lähijunat kirjaintunnuksen mukaan
+        elif by_route_name and len(route["parts"]) >= 2:
             # Reittinimen päätepaikkakunnat suunnasta riippumatta. Eri välietappien
             # versiot ("A - B - C", "A - C") erotellaan alla pysäkkien perusteella.
             ends = tuple(sorted((route["parts"][0], route["parts"][-1])))
@@ -509,7 +517,11 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             subs = list(by_title.values())
         for sub in subs:
             seqs = Counter(tuple(s for _, s, _ in trips[t]["stops"]) for t in sub)
-            best_seq = max(seqs.items(), key=lambda kv: (kv[1], len(kv[0])))[0]
+            if trips[sub[0]]["route"]["cat"].get("by_short"):
+                # Lähijuna: koko linja pisimmän vuoron mukaan (lyhyemmät vuorot ovat sen osia)
+                best_seq = max(seqs.items(), key=lambda kv: (len(kv[0]), kv[1]))[0]
+            else:
+                best_seq = max(seqs.items(), key=lambda kv: (kv[1], len(kv[0])))[0]
             rep_trip = next(trips[t] for t in sub if tuple(s for _, s, _ in trips[t]["stops"]) == best_seq)
             op = rep_trip["route"]["op"]
             path_km = sum(haversine_km(stations[a], stations[b]) for a, b in zip(best_seq, best_seq[1:]))
@@ -530,7 +542,8 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             else:
                 title = None
             lines.append({"op": op, "group": group, "tids": sub, "seq": list(best_seq), "rep": rep_trip,
-                          "shape": shape_id, "title": title})
+                          "shape": shape_id, "title": title,
+                          "short": rep_trip["route"]["short"] if rep_trip["route"]["cat"].get("by_short") else None})
 
     # Reittiviivattomille linjoille lainataan geometria muilta vuoroilta (borrow_shapes),
     # joten ladataan kaikki vuorojen käyttämät reittiviivat.
@@ -614,7 +627,8 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             "mode": feed.get("mode", "bus"),
             "group": ln["group"],
             "types": [c for c, _ in cats.most_common()],
-            "name": " – ".join(title) if title else f"{stations[first]['n']} – {stations[last]['n']}",
+            "name": " – ".join(title) if title else local_train_name(ln["short"], seq, stations) if ln["short"]
+            else f"{stations[first]['n']} – {stations[last]['n']}",
             "stops": [f"{fid}:{s}" for s in seq],
             "extra": sorted(f"{fid}:{s}" for s in served - set(seq)),
             "shape": [list(p) for p in pts],
@@ -658,6 +672,18 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
     }
     print(f"[{fid}] {len(out_lines)} linjaa, {len(out_stations)} asemaa/pysäkkiä", file=sys.stderr)
     return out_lines, out_stations, source
+
+
+def local_train_name(short: str, seq: list, stations: dict) -> str:
+    """Lähijunan nimi: "R Helsinki – Tampere"; kehärata "I Helsinki – Lentoasema – Helsinki"."""
+    a, b = seq[0], seq[-1]
+    names = [stations[a]["n"], stations[b]["n"]]
+    if a == b:
+        # Kehärata: välietapiksi lentoasema, jos rata kulkee sen kautta, muuten kaukaisin asema
+        far = next((s for s in seq if "lentoasema" in stations[s]["n"].casefold()), None) \
+            or max(seq, key=lambda s: haversine_km(stations[s], stations[a]))
+        names.insert(1, stations[far]["n"])
+    return f"{short} " + " – ".join(names)
 
 
 def add_via_names(lines: list[dict], stations: dict, fid: str) -> None:

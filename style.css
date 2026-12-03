@@ -226,3 +226,5 @@ a.linklike { text-decoration: none; }
 #line-list .station-item .name { font-weight: 400; }
 #line-list .station-item.main .name { font-weight: 600; }
 #line-list .station-item.main .name::before { color: #1d2329; font-size: 0.85rem; vertical-align: 1px; }
+#list-title.loading::after { content: " · ladataan…"; font-weight: normal; color: #888; }
+#list-title.zoomhint::after { content: " · lähiliikenne näkyy, kun zoomaat lähemmäs"; font-weight: normal; color: #888; font-size: 0.8em; }

@@ -34,6 +34,7 @@ jobs:
         run: |
           if [ -n "$DIGITRANSIT_API_KEY" ]; then
             python3 scripts/build_data.py
+            python3 scripts/build_local.py
           else
             echo "::warning::DIGITRANSIT_API_KEY puuttuu, julkaistaan repon data/routes.json."
           fi

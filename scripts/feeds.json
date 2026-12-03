@@ -22,7 +22,10 @@
       "headers": { "Digitraffic-User": "matka-reittikartta" },
       "attribution": "Fintraffic / digitraffic.fi, CC BY 4.0",
       "mode": "rail",
-      "route_types": [2, 100, 101, 102, 103, 105, 106],
+      "route_types": [2, 100, 101, 102, 103, 105, 106, 109],
+      "type_categories": {
+        "109": { "name": "Lähijuna", "group": "Lähijunat" }
+      },
       "operators": [
         { "id": "vr", "name": "VR", "url": "https://www.vr.fi", "color": "#00a651", "agencies": ["VR"] }
       ],
