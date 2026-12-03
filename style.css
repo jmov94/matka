@@ -215,3 +215,5 @@ a.linklike { text-decoration: none; }
   }
   #cal td button { height: 38px; }
 }
+#detail ol li.main .linklike { font-weight: 600; }
+#detail ol li.main::after { background: #1d2329; border-color: #fff; box-shadow: 0 0 0 1.5px #1d2329; }

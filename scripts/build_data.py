@@ -335,6 +335,12 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
     by_route_name = feed.get("group_by") == "route_name"
     if by_route_name:
         label_towns(trips, stations)
+    else:
+        # Junat: asema on pääasema, jos sen nimi on paikkakunta (Tampere, Seinäjoki ...).
+        places = main_places()
+        for sid in {s for t in trips.values() for _, s, _ in t["stops"]}:
+            if is_main_stop(stations[sid]["n"], places):
+                stations[sid]["main"] = True
 
     # Ryhmittely linjoiksi. Junat: liikennöitsijä, ryhmä ja päätepysäkit.
     # Bussit: liikennöitsijän reitin nimi (esim. "Helsinki - Jyväskylä - Oulu").

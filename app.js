@@ -16,6 +16,14 @@
   const CLASS_KEY = "matka.luokittelu";
   const DEFAULT_STYLE = { weight: 3, dashArray: null };
   const MINOR_STOP_ZOOM = 9;
+  const STOP_RADIUS = 4.5;
+  const MAIN_ZOOM = 7; // tästä lähtien näytetään myös bussilinjojen pääpysäkit
+  // Asemamerkit: pääasemat (paikkakunnan nimiset asemat ja linja-autoasemat) isompina ja tummina.
+  const STOP_STYLE = {
+    minor: { radius: STOP_RADIUS, color: "#333", weight: 2, fillColor: "#fff" },
+    main: { radius: 6.5, color: "#fff", weight: 2.5, fillColor: "#1d2329" },
+    selected: { radius: 8, color: "#fff", weight: 3, fillColor: "#0b6bcb" },
+  };
   const CASING = "#1d2329";
 
   const state = {
@@ -356,7 +364,9 @@
       pl.bindTooltip(`${esc(l.name)}<br><span class="note">${esc(metaLine(l))}</span>`, { sticky: true, className: "line-tip" });
       pl.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
-        select({ type: "line", id: l.id });
+        // Lähellä oleva asema voittaa linjan: asemamerkit ovat pieniä ja linjat paksuja.
+        const near = nearestStation(e.containerPoint);
+        select(near ? { type: "station", id: near } : { type: "line", id: l.id });
       });
       pl.on("mouseover", () => highlightListItem(l.id, true));
       pl.on("mouseout", () => highlightListItem(l.id, false));
@@ -370,18 +380,43 @@
   function drawStations() {
     const { data } = state;
     for (const [id, s] of Object.entries(data.stations)) {
-      const m = L.circleMarker([s.lat, s.lon], {
-        radius: 4, color: "#333", weight: 1.5, fillColor: "#fff", fillOpacity: 1,
-      });
-      m.bindTooltip(esc(s.n), { direction: "top", offset: [0, -4] });
+      const m = L.circleMarker([s.lat, s.lon], { ...(s.main ? STOP_STYLE.main : STOP_STYLE.minor), fillOpacity: 1 });
+      m.bindTooltip(s.main ? `<strong>${esc(s.n)}</strong>` : esc(s.n), { direction: "top", offset: [0, s.main ? -6 : -4] });
       m.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
-        select({ type: "station", id });
+        // Päällekkäisistä merkeistä (esim. rautatieasema ja matkakeskus) valitaan lähin.
+        select({ type: "station", id: nearestStation(e.containerPoint) || id });
       });
+      m.stationId = id;
       markers.set(id, m);
     }
-    map.on("click", () => select(null));
+    map.on("click", (e) => {
+      const near = nearestStation(e.containerPoint);
+      select(near ? { type: "station", id: near } : null);
+    });
     map.on("zoomend", () => state.data && refresh());
+  }
+
+  // Lähin näkyvä asema klikkauspisteen lähellä (kosketusnäytöllä väljempi raja).
+  const HIT_PX = matchMedia("(pointer: coarse)").matches ? 18 : 12;
+  function nearestStation(pt) {
+    let best = null, bestD = HIT_PX;
+    stationLayer.eachLayer((m) => {
+      const d = map.latLngToContainerPoint(m.getLatLng()).distanceTo(pt);
+      if (d < bestD) {
+        bestD = d;
+        best = m.stationId;
+      }
+    });
+    return best;
+  }
+
+  // Canvas piirtää tasot lisäysjärjestyksessä; asemat nostetaan aina linjojen päälle.
+  function stationsToFront() {
+    stationLayer.eachLayer((m) => !state.data.stations[m.stationId].main && m.bringToFront());
+    stationLayer.eachLayer((m) => state.data.stations[m.stationId].main && m.bringToFront());
+    const sel = state.selected?.type === "station" && markers.get(state.selected.id);
+    if (sel) sel.bringToFront();
   }
 
   function refresh() {
@@ -415,8 +450,14 @@
     // Asemat: näytetään näkyvien linjojen asemat
     const visibleStations = new Set();
     const showMinor = map.getZoom() >= MINOR_STOP_ZOOM;
+    const showMain = map.getZoom() >= MAIN_ZOOM;
     for (const l of visible) {
       if (showMinor) l.stops.forEach((s) => visibleStations.add(s));
+      else if (showMain && l.mode === "bus") {
+        l.stops.forEach((s) => data.stations[s].main && visibleStations.add(s));
+        visibleStations.add(l.stops[0]);
+        visibleStations.add(l.stops[l.stops.length - 1]);
+      }
       else if (l.mode === "rail") l.stops.forEach((s) => visibleStations.add(s));
       else if (l.group === "Kaukobussit") {
         visibleStations.add(l.stops[0]);
@@ -433,13 +474,12 @@
       const isSel = selected?.type === "station" && selected.id === id;
       const dim = selStops && !selStops.has(id);
       m.setStyle({
-        radius: isSel ? 7 : 4,
-        fillColor: isSel ? "#0b6bcb" : "#fff",
+        ...(isSel ? STOP_STYLE.selected : data.stations[id].main ? STOP_STYLE.main : STOP_STYLE.minor),
         opacity: dim ? 0.25 : 1,
         fillOpacity: dim ? 0.25 : 1,
       });
-      if (isSel) m.bringToFront();
     }
+    stationsToFront();
 
     renderList(visible);
     renderDetail();
@@ -520,12 +560,14 @@
     if (!li || state.selected) return;
     const pl = polylines.get(li.dataset.line);
     if (pl) pl.setStyle({ weight: (GROUP_STYLE[state.data.lineById.get(li.dataset.line).group] || DEFAULT_STYLE).weight + 3 }).bringToFront();
+    stationsToFront();
   });
   $("line-list").addEventListener("mouseout", (e) => {
     const li = e.target.closest("li[data-line]");
     if (!li || state.selected) return;
     const pl = polylines.get(li.dataset.line);
     if (pl) pl.setStyle({ weight: (GROUP_STYLE[state.data.lineById.get(li.dataset.line).group] || DEFAULT_STYLE).weight });
+    stationsToFront();
   });
 
   // -------------------------------------------------------------- detail
@@ -829,7 +871,7 @@
   }
 
   function stopList(l, color) {
-    const list = (stops) => `<ol style="--c:${esc(color)}">${stops.map((s) => `<li>${stationLink(s)}</li>`).join("")}</ol>`;
+    const list = (stops) => `<ol style="--c:${esc(color)}">${stops.map((s) => `<li${state.data.stations[s]?.main ? ' class="main"' : ""}>${stationLink(s)}</li>`).join("")}</ol>`;
     if (l.stops.length <= 25) return list(l.stops);
     // Pitkillä linjoilla näytetään ensin vain pääpysäkit: päätepysäkit, rautatieasemat ja
     // pysäkit, joiden nimi on kunta tai "kunta las / linja-autoasema / matkakeskus" (data: main).
