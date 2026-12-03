@@ -514,6 +514,24 @@ def default_ref_date(feed_info: dict) -> dt.date:
     return day
 
 
+def apply_overrides(result: dict) -> None:
+    """Soveltaa scripts/overrides.json -tiedoston käsikorjaukset."""
+    path = ROOT / "scripts" / "overrides.json"
+    if not path.exists():
+        return
+    overrides = json.loads(path.read_text(encoding="utf-8"))
+    names = overrides.get("stop_names", {})
+    used = set()
+    for sid, st in result["stations"].items():
+        for key in (sid, st["n"]):
+            if key in names:
+                used.add(key)
+                st["n"] = names[key]
+                break
+    for key in names.keys() - used:
+        print(f"overrides.json: pysäkkiä '{key}' ei löytynyt", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true", help="käytä vain .cache/-hakemiston tiedostoja")
@@ -540,6 +558,7 @@ def main():
         result["lines"].extend(lines)
         result["sources"].append(source)
 
+    apply_overrides(result)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Kirjoitettu {OUT} ({OUT.stat().st_size // 1024} kt)", file=sys.stderr)

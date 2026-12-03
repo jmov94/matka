@@ -1,0 +1,6 @@
+{
+  "_comment": "Käsin tehdyt korjaukset, jotka muunnin soveltaa jokaisen ajon lopuksi. stop_names: avaimena joko pysäkin id (esim. \"matka:FSR:StopPlace:48901\", näkyy osoiterivillä #station=...) tai muuntimen tuottama nimi; arvona oikea nimi.",
+  "stop_names": {
+    "Turun linja-autoasema, Turku": "Turun linja-autoasema"
+  }
+}

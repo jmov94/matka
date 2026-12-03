@@ -59,6 +59,14 @@ Datan siivous ja linjojen muodostus:
 6. Pois jätetään satunnaiset poikkeusvariantit (alle 14 liikennöintipäivää eikä liikennettä
    viitepäivänä) ja liian lyhyet linjat (`min_km`).
 
+### Käsikorjaukset
+
+Pysäkkien nimiä voi korjata tiedostossa `scripts/overrides.json` (`stop_names`).
+Avaimena on joko pysäkin id (näkyy osoiterivillä, kun pysäkki on valittuna:
+`#station=matka:FSR:StopPlace:48901`) tai muuntimen tuottama nimi. Korjaukset
+säilyvät, kun data rakennetaan uudelleen. Muunnin varoittaa korjauksista, joiden
+pysäkkiä ei enää löydy.
+
 ## Uuden lähteen lisääminen
 
 Lisää `scripts/feeds.json`-tiedostoon uusi syöte: `url`, `route_types` ja `operators`.
