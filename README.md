@@ -109,11 +109,11 @@ Datan siivous ja linjojen muodostus:
    reittien nimistä: päätepysäkit saavat reittinimen mukaisen paikkakunnan ja muut
    pysäkit lähimmän tunnetun pysäkin paikkakunnan (alle 12 km).
 5. Linjalle valitaan yleisin pysähdysjärjestys ja sen reittiviiva. Osalta yhtiöistä
-   reittiviivat puuttuvat (noin 40 % bussivuoroista), jolloin geometria lainataan muilta
-   vuoroilta (`borrow_shapes`): ensin sama pysäkkiväli, sitten reittiviiva, joka kulkee
-   molempien pysäkkien ohi, ja lopuksi lyhyistä väleistä koottu reitti. Jos mitään ei
-   löydy, väli piirretään suorana (noin 12 % bussien reittikilometreistä, teillä, joita
-   yksikään reittiviivallinen vuoro ei aja).
+   reittiviivat puuttuvat (noin 40 % bussivuoroista). Silloin pysäkkiväli lainataan
+   toiselta vuorolta (`borrow_shapes`), mutta vain jos se ajaa täsmälleen samalta
+   laiturilta suoraan samalle seuraavalle laiturille samaan suuntaan. Muut välit
+   piirretään suorina: kaupungeissa seutu- ja pikavuorot ajavat usein eri katuja, joten
+   väljempi päättely veisi linjoja vääriin paikkoihin.
 6. Pois jätetään satunnaiset poikkeusvariantit ja kertaluonteiset vuorot (alle 14
    liikennöintipäivää ja alle 3 päivää neljän ensimmäisen viikon aikana) ja liian lyhyet
    linjat (`min_km`, mitattuna pysäkkien kautta).

@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
-import heapq
 import io
 import json
 import math
@@ -255,35 +254,24 @@ class SegmentIndex:
     """Pysäkkivälien geometriat vuoroista, joilla on reittiviiva (shape).
 
     Osalta liikennöitsijöistä reittiviivat puuttuvat, jolloin linja piirtyisi suorina
-    janoina pysäkiltä toiselle. Samoja pysäkkivälejä ajavat usein muut vuorot, joilla
-    reittiviiva on: väli lainataan niiltä. Pikavuoron pidempi väli kootaan lyhyistä
-    väleistä A*-haulla. Jos geometriaa ei löydy, käytetään suoraa viivaa."""
+    janoina pysäkiltä toiselle. Väli lainataan toiselta vuorolta vain, kun se ajaa
+    täsmälleen samalta laiturilta suoraan samalle seuraavalle laiturille samaan suuntaan
+    (alkuperäiset GTFS-laiturit, ei yhdistettyjä pysäkkejä). Silloin reitti on käytännössä
+    varmasti sama. Muuten väli piirretään suorana: kaupungeissa seutu- ja pikavuorot
+    ajavat usein eri katuja, joten väljempi päättely veisi linjoja vääriin paikkoihin."""
 
-    MAX_SNAP = 0.005  # pysäkin enimmäisetäisyys reittiviivasta asteina (~500 m)
+    MAX_SNAP = 0.005  # laiturin enimmäisetäisyys reittiviivasta asteina (~500 m)
 
-    def __init__(self, trips: dict, stations: dict, shapes: dict):
-        self.stations = stations
+    def __init__(self, trips: dict, coords: dict, shapes: dict):
+        self.coords = coords  # alkuperäinen laituri-id -> (lat, lon)
         self.shapes = {sid: [(la, lo) for _, la, lo in sorted(pts)] for sid, pts in shapes.items()}
         self.patterns: dict[tuple, tuple] = {}
         self.edge: dict[tuple, tuple] = {}
-        self.adj: dict[str, set] = defaultdict(set)
         self.proj: dict[tuple, list] = {}
-        # Ruudukko reittiviivojen pisteistä (0,01° ≈ 1 km): löytää viivat, jotka kulkevat
-        # pysäkin ohi, vaikka vuoro ei siinä pysähtyisi.
-        self.grid: dict[tuple, list] = defaultdict(list)
-        self.cum: dict[str, list] = {}
-        for sid, pts in self.shapes.items():
-            cum, total = [0.0], 0.0
-            for k, (la, lo) in enumerate(pts):
-                if k:
-                    total += haversine_km({"lat": pts[k - 1][0], "lon": pts[k - 1][1]}, {"lat": la, "lon": lo})
-                    cum.append(total)
-                self.grid[(int(la * 100), int(lo * 100))].append((sid, k))
-            self.cum[sid] = cum
         for t in trips.values():
             if not t["shape"] or t["shape"] not in self.shapes:
                 continue
-            stops = tuple(s for _, s, _ in t["stops"])
+            stops = tuple(t.get("raw") or (s for _, s, _ in t["stops"]))
             key = (t["shape"], stops)
             if key in self.patterns:
                 continue
@@ -291,21 +279,19 @@ class SegmentIndex:
             for i, (a, b) in enumerate(zip(stops, stops[1:])):
                 if a != b:
                     self.edge.setdefault((a, b), (key, i))
-                    self.adj[a].add(b)
-                    self.adj[b].add(a)
 
     def _project(self, key: tuple) -> list:
-        """Pysäkkien indeksit reittiviivalla (järjestyksessä eteenpäin)."""
+        """Laitureiden indeksit reittiviivalla (järjestyksessä eteenpäin)."""
         if key in self.proj:
             return self.proj[key]
         pts = self.shapes[key[0]]
         out, j = [], 0
         for sid in self.patterns[key]:
-            st = self.stations[sid]
-            cl = math.cos(math.radians(st["lat"]))
+            la0, lo0 = self.coords[sid]
+            cl = math.cos(math.radians(la0))
             best, bd = None, float("inf")
             for k in range(j, len(pts)):
-                dy, dx = pts[k][0] - st["lat"], (pts[k][1] - st["lon"]) * cl
+                dy, dx = pts[k][0] - la0, (pts[k][1] - lo0) * cl
                 d = dy * dy + dx * dx
                 if d < bd:
                     best, bd = k, d
@@ -320,101 +306,26 @@ class SegmentIndex:
         return out
 
     def segment(self, a: str, b: str) -> list | None:
-        for (x, y), rev in (((a, b), False), ((b, a), True)):
-            if (x, y) in self.edge:
-                key, i = self.edge[(x, y)]
-                idx = self._project(key)
-                i0, i1 = idx[i], idx[i + 1]
-                if i0 is not None and i1 is not None and i1 >= i0:
-                    pts = self.shapes[key[0]][i0:i1 + 1]
-                    return pts[::-1] if rev else pts
-        return None
+        if (a, b) not in self.edge:
+            return None
+        key, i = self.edge[(a, b)]
+        idx = self._project(key)
+        i0, i1 = idx[i], idx[i + 1]
+        if i0 is None or i1 is None or i1 < i0:
+            return None
+        return self.shapes[key[0]][i0:i1 + 1]
 
-    def _near(self, sid_stop: str, radius_km: float = 0.3) -> dict:
-        """Reittiviivat, jotka kulkevat pysäkin läheltä: {shape_id: [lähimmät indeksit]}."""
-        st = self.stations[sid_stop]
-        cl = math.cos(math.radians(st["lat"]))
-        r2 = (radius_km / 111.0) ** 2
-        cy, cx = int(st["lat"] * 100), int(st["lon"] * 100)
-        hits: dict[str, list] = defaultdict(list)
-        for gy in (cy - 1, cy, cy + 1):
-            for gx in (cx - 1, cx, cx + 1):
-                for sid, k in self.grid.get((gy, gx), ()):
-                    la, lo = self.shapes[sid][k]
-                    if (la - st["lat"]) ** 2 + ((lo - st["lon"]) * cl) ** 2 <= r2:
-                        hits[sid].append(k)
-        return hits
+    def path(self, seq: list, raw: list) -> tuple[list, bool]:
+        """Linjan reittiviiva (seq = yhdistetyt pysäkit, raw = samat alkuperäisinä laitureina).
 
-    def passing(self, a: str, b: str) -> list | None:
-        """Väli reittiviivalta, joka kulkee molempien pysäkkien ohi oikeassa järjestyksessä."""
-        direct = self._km(a, b)
-        na, nb = self._near(a), self._near(b)
-        best = None
-        for sid in na.keys() & nb.keys():
-            cum = self.cum[sid]
-            for i in na[sid]:
-                for j in nb[sid]:
-                    if j <= i:
-                        continue
-                    length = cum[j] - cum[i]
-                    if length <= direct * 1.4 + 2 and (best is None or length < best[0]):
-                        best = (length, sid, i, j)
-        if best:
-            _, sid, i, j = best
-            return self.shapes[sid][i:j + 1]
-        return None
-
-    def _km(self, a: str, b: str) -> float:
-        return haversine_km(self.stations[a], self.stations[b])
-
-    def route(self, a: str, b: str, max_expand: int = 3000) -> list | None:
-        """Lyhin pysäkkiketju a:sta b:hen reittiviivallisia välejä pitkin (A*)."""
-        direct = self._km(a, b)
-        limit = direct * 1.5 + 3
-        dist, prev = {a: 0.0}, {}
-        heap = [(direct, a)]
-        expanded = 0
-        while heap and expanded < max_expand:
-            f, u = heapq.heappop(heap)
-            if u == b:
-                chain = [b]
-                while chain[-1] != a:
-                    chain.append(prev[chain[-1]])
-                return chain[::-1]
-            if f > limit:
-                break
-            expanded += 1
-            for v in self.adj.get(u, ()):
-                nd = dist[u] + self._km(u, v)
-                if nd < dist.get(v, float("inf")):
-                    dist[v], prev[v] = nd, u
-                    heapq.heappush(heap, (nd + self._km(v, b), v))
-        return None
-
-    def path(self, seq: list) -> tuple[list, bool]:
-        """Linjan reittiviiva pysäkkijärjestykselle. Palauttaa (pisteet, lainattiinko)."""
-        coord = lambda s: (self.stations[s]["lat"], self.stations[s]["lon"])
-        pts, used = [coord(seq[0])], False
-        for a, b in zip(seq, seq[1:]):
+        Palauttaa (pisteet, lainattiinko vähintään yksi väli)."""
+        pts, used = [self.coords[raw[0]]], False
+        for a, b in zip(raw, raw[1:]):
             piece = self.segment(a, b)
-            if piece is None:
-                piece = self.passing(a, b) or (lambda r: r[::-1] if r else None)(self.passing(b, a))
-            if piece is None and a in self.adj and b in self.adj:
-                chain = self.route(a, b)
-                if chain:
-                    parts = [self.segment(x, y) for x, y in zip(chain, chain[1:])]
-                    if all(parts):
-                        piece = [p for part in parts for p in part]
-            if piece:
-                # Hylätään epäuskottavat kiertotiet (yli 2 x suora matka + 5 km)
-                km = sum(haversine_km({"lat": p[0], "lon": p[1]}, {"lat": q[0], "lon": q[1]})
-                         for p, q in zip(piece, piece[1:]))
-                if km > 2 * self._km(a, b) + 5:
-                    piece = None
             if piece:
                 used = True
                 pts.extend(piece)
-            pts.append(coord(b))
+            pts.append(self.coords[b])
         return pts, used
 
 
@@ -485,17 +396,20 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
     for trip in trips.values():
         trip["stops"].sort()
 
+    raw_coords = {sid: (st["lat"], st["lon"]) for sid, st in stations.items()}  # ennen yhdistämistä
     if feed.get("merge_stops"):
         used = {s for t in trips.values() for _, s, _ in t["stops"]}
         mapping, stations = merge_stops(used, stations)
         for trip in trips.values():
-            merged = []
+            merged, raw = [], []
             for seq, s, time in trip["stops"]:
-                s = mapping[s]
+                orig, s = s, mapping[s]
                 if merged and merged[-1][1] == s:
                     continue  # saman pysäkin peräkkäiset laiturit
                 merged.append((seq, s, time))
+                raw.append(orig)
             trip["stops"] = merged
+            trip["raw"] = raw  # alkuperäiset laiturit (reittiviivojen lainaukseen)
 
     svc_days = service_days(zf)
     min_days = feed.get("min_days", 14)
@@ -564,7 +478,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
                     title.reverse()
             else:
                 title = None
-            lines.append({"op": op, "group": group, "tids": sub, "seq": list(best_seq),
+            lines.append({"op": op, "group": group, "tids": sub, "seq": list(best_seq), "rep": rep_trip,
                           "shape": shape_id, "title": title})
 
     # Reittiviivattomille linjoille lainataan geometria muilta vuoroilta (borrow_shapes),
@@ -577,7 +491,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if r["shape_id"] in needed_shapes:
             shapes[r["shape_id"]].append((int(r["shape_pt_sequence"]),
                                           float(r["shape_pt_lat"]), float(r["shape_pt_lon"])))
-    segments = SegmentIndex(trips, stations, shapes) if borrow else None
+    segments = SegmentIndex(trips, raw_coords, shapes) if borrow else None
     borrowed = 0
 
     out_lines = []
@@ -594,7 +508,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         if ln["shape"] and shapes.get(ln["shape"]):
             pts = [(lat, lon) for _, lat, lon in sorted(shapes[ln["shape"]])]
         elif segments:
-            pts, ok = segments.path(seq)
+            pts, ok = segments.path(seq, ln["rep"].get("raw") or seq)
             borrowed += ok
         else:
             pts = [(stations[s]["lat"], stations[s]["lon"]) for s in seq]
