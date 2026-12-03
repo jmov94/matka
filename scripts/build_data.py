@@ -205,6 +205,12 @@ def is_main_stop(name: str, places: set[str]) -> tuple[str | None, bool]:
     core = MAIN_STOP_SUFFIX.sub("", name).strip(" ,").casefold()
     if core in places:
         return core, MAIN_STOP_SUFFIX.search(name) is not None
+    # Asemasana missä tahansa nimessä ("Nummela, linja-autoasema", "Ekenäs busstation",
+    # "Lopen linja-autoasema", "Nuorgam MH") tekee pysäkistä aseman, ellei se ole tienhaara
+    # tai entinen asema. ("as" jätetään pois: se voi tarkoittaa myös rautatieasemaa.)
+    all_tokens = {t.strip(".") for t in re.split(r"[\s,()/]+", name.casefold())}
+    if all_tokens & (STATION_TOKENS | {"busstation", "busstationen"}) and not all_tokens & {"th", "tienhaara", "ex", "vanha"}:
+        return name.casefold(), True
     head = name.split(",")[0].casefold()
     tokens = [t.strip(".") for t in re.split(r"[\s()/]+", head) if t.strip(".")]
     if len(tokens) < 2:
