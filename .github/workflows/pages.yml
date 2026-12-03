@@ -41,7 +41,7 @@ jobs:
       - name: Kokoa sivuston tiedostot
         run: |
           mkdir _site
-          cp -r index.html app.js style.css data vendor tools _site/
+          cp -r index.html app.js style.css data vendor _site/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v6

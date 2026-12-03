@@ -52,7 +52,8 @@
     "matka:FSR:Quay:94876": "Toivakka: Viisarimäki, Rutalahti",
     "matka:FSR:Quay:8857": "Tyrnävä: Ala-Temmes",
     "matka:FSR:Quay:28806": "Ulvila: Friitala th, Pori",
-    "matka:FSR:Quay:95905": "Uusikaarlepyy: Topeliuksen puisto, Pietarsaari"
+    "matka:FSR:Quay:95905": "Uusikaarlepyy: Topeliuksen puisto, Pietarsaari",
+    "matka:FSR:Quay:86089": "Ruokolahti: Savontie/Karjalantie, Ruokolahti"
   },
   "no_main_kunnat": [
     "Hattula",
@@ -68,6 +69,8 @@
     "Rusko",
     "Tammela",
     "Ylöjärvi",
-    "Koski Tl"
+    "Koski Tl",
+    "Laihia",
+    "Vihti"
   ]
 }

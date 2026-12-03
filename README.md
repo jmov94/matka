@@ -149,11 +149,11 @@ säilyvät, kun data rakennetaan uudelleen. Muunnin varoittaa korjauksista, joid
 pysäkkiä ei enää löydy.
 
 Pääpysäkit, joita nimisääntö ei tunnista, lisätään samaan tiedostoon (`main_stops`).
-Väliaikainen apusivu `tools/paapysakit.html` (julkaistuna `/matka/tools/paapysakit.html`)
-listaa kunnat, joiden keskustan lähellä (6 km) ei ole pääpysäkkiä, ehdokkaineen kartalla.
+Apusivu `tools/paapysakit.html` (ei julkaista; julkaisuun saa sen lisäämällä `tools`
+hakemiston pages.yml:n kopiointiriville) listaa kunnat, joiden keskustan lähellä (6 km) ei ole pääpysäkkiä, ehdokkaineen kartalla.
 Kuntien keskusten sijainnit (`scripts/kunnat_sijainnit.json`) on haettu Digitransitin
-paikkahausta. Ehdokkaat päivitetään komennolla `python3 scripts/main_candidates.py`. Sivun ja skriptin voi poistaa, kun
-pääpysäkit ovat kunnossa.
+paikkahausta. Ehdokkaat päivitetään komennolla `python3 scripts/main_candidates.py`. Kunnat, joille pääpysäkkiä ei haluta, ovat
+listassa `no_main_kunnat`.
 
 ## Uuden lähteen lisääminen
 
