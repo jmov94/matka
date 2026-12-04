@@ -28,7 +28,7 @@ siksi selaimessa pituuden (tietä pitkin) ja pysäkkitiheyden perusteella:
 | Seutubussit | muut, vähintään 40 km | Jyväskylä–Keuruu, Kajaani–Kuhmo |
 | Lyhyet bussilinjat | alle 40 km (oletuksena piilossa) | Mänttä–Keuruu |
 | Koululinjat | nimessä koulu, skola tai lukio (oletuksena piilossa) | Haapavesi koulut – Mäyränperä |
-| Lähiliikenne (muut kunnat) | alle 30 km ja molemmat päät samassa kunnassa, sekä Savonlinnan kaupungin linjat (`agency_groups`) | Hyvinkään ja Savonlinnan kaupunkilinjat |
+| Lähiliikenne (muut kunnat) | alle 30 km ja molemmat päät samassa kunnassa, rengaslinjat (sama alku- ja päätepysäkki) sekä Savonlinnan kaupungin linjat (`agency_groups`) | Hyvinkään, Iisalmen ja Savonlinnan kaupunkilinjat |
 
 Pikavuoro pysähtyy tyypillisesti 0,02–0,25 kertaa kilometrillä, seutuvuoro lähes
 joka kilometrillä. Käyttäjä voi säätää rajoja sivun suodattimista

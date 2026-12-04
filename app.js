@@ -1192,12 +1192,15 @@
     const last = data.stations[e1].n;
     const i = state.dayIdx;
     const { tt, est } = l.today;
+    // Rengaslinjalla (sama alku- ja päätepysäkki) vain yksi suunta; tyhjä vastasuunta jätetään pois.
+    const loop = e0 === e1;
+    const dirs = (rows) => (loop ? rows.filter(([, t], k) => k === 0 || (Array.isArray(t) ? t.length : t)) : rows);
     const deps = tt && l.counts
-      ? `<p>${[[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]]
+      ? `<p>${dirs([[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]])
         .map(([label, n]) => `<strong>${esc(label)}</strong>: ${n} vuoroa`).join("<br>")}</p>
         <p class="note">Lähiliikenteestä näytetään vain vuoromäärät. Lähtöajat löytyvät liikennöitsijän reittioppaasta.</p>`
       : tt
-      ? [[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]]
+      ? dirs([[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]])
         .map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
       : `<p class="note">Ei vuoroja ${esc(dayLabel(i))}${l.weekDays.length ? `; tällä viikolla ${esc(weekText(l))}` : ""}.</p>`;
     const estNote = est

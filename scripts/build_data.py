@@ -24,6 +24,7 @@ import csv
 import datetime as dt
 import io
 import json
+import zlib
 import math
 import os
 import re
@@ -499,9 +500,13 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         a, b = trip["stops"][0][1], trip["stops"][-1][1]
         route = trip["route"]
         by_short = route["cat"].get("by_short")
-        if a == b and not by_short:
+        loop = a == b and not by_short
+        if loop and not route["op"].get("keep_short"):
             continue  # rengaslinjat eivät ole kaukoliikennettä (lähijunien kehärata on)
-        if by_short:
+        if loop:
+            # Rengaslinja (esim. Iisalmen kaupunkipalit): reitin nimen mukaan, lähiliikenteeksi (split_short)
+            ends = ("@loop", route["short"]) + (route["parts"] or (a,))
+        elif by_short:
             ends = frozenset(("#" + route["short"],))  # lähijunat kirjaintunnuksen mukaan
         elif by_route_name and len(route["parts"]) >= 2:
             # Reittinimen päätepaikkakunnat suunnasta riippumatta. Eri välietappien
@@ -539,6 +544,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             # osuus (Kilpisjärvi–Tromsø: datassa vain Suomen puoleiset pysäkit) jätetään pois.
             abroad = {p.casefold() for t in sub[:1] for p in trips[t]["route"]["parts"]} & foreign
             short = path_km < op.get("min_km", 0) and not (abroad and (path_km >= 10 or abroad & extended))
+            loop = isinstance(ends, tuple) and ends[0] == "@loop"
             if short and not op.get("keep_short"):
                 continue  # keep_short: lyhyet linjat lähi-/koulu-/lyhyiksi linjoiksi (split_short)
             shape_counts = Counter(trips[t]["shape"] for t in sub
@@ -556,7 +562,7 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             else:
                 title = None
             lines.append({"op": op, "group": group, "tids": sub, "seq": list(best_seq), "rep": rep_trip,
-                          "shape": shape_id, "title": title, "is_short": short,
+                          "shape": shape_id, "title": title, "is_short": short, "loop": loop,
                           "short": rep_trip["route"]["short"] if rep_trip["route"]["cat"].get("by_short") else None})
 
     # Reittiviivattomille linjoille lainataan geometria muilta vuoroilta (borrow_shapes),
@@ -636,7 +642,9 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
 
         op = ln["op"]
         line = {
-            "id": f"{fid}:{op['id']}:{ln['group']}:{first}-{last}".replace(" ", "_"),
+            "id": (f"{fid}:{op['id']}:{ln['group']}:{first}-{last}"
+                   + (f":{ln['rep']['route']['short'] or zlib.crc32(' '.join(title or []).encode()):}" if ln.get("loop") else "")
+                   ).replace(" ", "_"),
             "op": op["id"],
             "mode": feed.get("mode", "bus"),
             "group": ln["group"],
@@ -664,7 +672,8 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             line["agency"] = main_agency
         line["_agency"] = main_agency  # luokituspoikkeuksia varten, poistetaan ennen tallennusta
         # Lyhyt linja ja päätepysäkkien paikkakunnat (split_short), poistetaan ennen tallennusta
-        line["_short"] = ln.get("is_short", False)
+        line["_short"] = ln.get("is_short", False) or ln.get("loop", False)
+        line["_loop"] = ln.get("loop", False)
         line["_towns"] = [stations[seq[0]].get("town"), stations[seq[-1]].get("town")]
         # Ulkomainen pääte, jonka pysäkit puuttuvat datasta (esim. Tromsø): selain kertoo sen.
         abroad = [p for p in re.split(r"\s+–\s+", line["name"]) if p.casefold() in foreign
@@ -970,11 +979,12 @@ def split_short(result: dict, config: dict) -> None:
 
     for line in result["lines"]:
         short, towns = line.pop("_short", False), line.pop("_towns", [None, None])
+        loop = line.pop("_loop", False)
         if line["mode"] != "bus":
             keep.append(line)
             continue
         places = [place_of(line["stops"][i]) for i in (0, -1)]
-        same_town = (places[0] and places[0] == places[1]) or (towns[0] and towns[0] == towns[1])
+        same_town = (places[0] and places[0] == places[1]) or (towns[0] and towns[0] == towns[1]) or loop
         if line.get("fixed_group") == "Lähiliikenne" or (short and same_town and not SCHOOL_WORDS.search(line["name"])):
             line.update(mode="local", group="Lähiliikenne", op="lahi-muut")
             line.pop("fixed_group", None)

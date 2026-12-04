@@ -452,10 +452,10 @@
    "id": "muut",
    "name": "Muut kunnat",
    "file": "data/local/muut.json",
-   "lines": 167,
+   "lines": 231,
    "bbox": [
     59.97724,
-    21.15949,
+    19.89306,
     67.81217,
     29.41904
    ],
@@ -465,7 +465,7 @@
     "color": "#5c7a89"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
-   "kb": 561
+   "kb": 836
   }
  ]
 }
