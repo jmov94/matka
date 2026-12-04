@@ -248,3 +248,6 @@ ol.trip { margin: 4px 0 10px; }
 ol.trip .t { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 4px; }
 #line-list li.conn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 4px 4px; font-size: 0.85rem; cursor: default; }
 #line-list li.conn-item .name { font-variant-numeric: tabular-nums; }
+table.hours { border-collapse: collapse; font-size: 0.8rem; font-variant-numeric: tabular-nums; margin: 2px 0 8px; }
+table.hours th { text-align: right; padding: 1px 8px 1px 0; border-right: 1px solid var(--line, #dde3e8); font-weight: 600; }
+table.hours td { padding: 1px 0 1px 8px; word-spacing: 3px; }

@@ -1276,6 +1276,35 @@
       `<li${state.data.stations[x.id]?.main ? ' class="main"' : ""}><span class="t">${fmtMin(x.m)}</span> ${stationLink(x.id)}</li>`).join("")}</ol>`;
   }
 
+  // Lähiliikenteen lähtöajat: alueen aikataulupala ladataan, kun linja avataan.
+  const localTimeChunks = new Map();
+  function localTimes(l) {
+    if (l.tf === undefined) return null;
+    const file = `data/local/times/${l.id.split(":")[0]}/${l.tf}.json`;
+    if (!localTimeChunks.has(file)) {
+      localTimeChunks.set(file, null);
+      fetch(file).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((c) => {
+        localTimeChunks.set(file, c);
+        if (state.selected?.type === "line") renderDetail();
+      });
+    }
+    return localTimeChunks.get(file)?.[l.id]?.[l.today.k] || null;
+  }
+
+  // Tiheä vuoroväli tunneittain: "07 │ 05 11 17 23 …"
+  function hourTable(mins) {
+    if (!mins.length) return `<p class="times">–</p>`;
+    if (mins.length <= 24) return `<p class="times">${mins.map(fmtMin).join(" &nbsp;")}</p>`;
+    const hours = new Map();
+    for (const m of mins) {
+      const h = Math.floor(m / 60) % 24;
+      if (!hours.has(h)) hours.set(h, []);
+      hours.get(h).push(String(m % 60).padStart(2, "0"));
+    }
+    return `<table class="hours">${[...hours].map(([h, ms]) =>
+      `<tr><th>${String(h).padStart(2, "0")}</th><td>${ms.join(" ")}</td></tr>`).join("")}</table>`;
+  }
+
   function lineDetail(l) {
     if (!l) return "";
     if (l.mode === "air") return flightDetail(l);
@@ -1291,10 +1320,15 @@
     // Rengaslinjalla (sama alku- ja päätepysäkki) vain yksi suunta; tyhjä vastasuunta jätetään pois.
     const loop = e0 === e1;
     const dirs = (rows) => (loop ? rows.filter(([, t], k) => k === 0 || (Array.isArray(t) ? t.length : t)) : rows);
-    const deps = tt && l.counts
+    const localTt = tt && l.counts ? localTimes(l) : null;
+    const deps = localTt
+      ? dirs([[`${first} → ${last}`, localTt[0]], [`${last} → ${first}`, localTt[1]]])
+        .map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})</p>${hourTable(t)}`).join("")
+        + `<p class="note">Lähdöt linjan ensimmäiseltä pysäkiltä. Muiden pysäkkien ajat löytyvät liikennöitsijän reittioppaasta.</p>`
+      : tt && l.counts
       ? `<p>${dirs([[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]])
         .map(([label, n]) => `<strong>${esc(label)}</strong>: ${n} vuoroa`).join("<br>")}</p>
-        <p class="note">Lähiliikenteestä näytetään vain vuoromäärät. Lähtöajat löytyvät liikennöitsijän reittioppaasta.</p>`
+        <p class="note">${l.tf !== undefined ? "Ladataan lähtöaikoja…" : "Lähtöajat löytyvät liikennöitsijän reittioppaasta."}</p>`
       : tt
       ? dirs([[`${first} → ${last}`, tt[0], 0], [`${last} → ${first}`, tt[1], 1]])
         .map(([label, t, d]) => {

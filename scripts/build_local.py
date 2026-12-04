@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_data import (  # noqa: E402
-    ROOT, encode_cal, haversine_km, merge_stops, rdp, read_csv, service_days,
+    ROOT, encode_cal, to_minutes, haversine_km, merge_stops, rdp, read_csv, service_days,
 )
 
 CONFIG = ROOT / "scripts" / "local_feeds.json"
@@ -78,13 +78,17 @@ def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> 
         if not r.get("parent_station"):
             stations[r["stop_id"]] = {"n": r["stop_name"].strip(), "lat": round(float(r["stop_lat"]), 5),
                                       "lon": round(float(r["stop_lon"]), 5)}
-    # Pelkät pysäkkijärjestykset riittävät (ei lähtöaikoja), joten muistia kuluu vähän.
+    # Pysäkkijärjestykset ja vuoron lähtöaika ensimmäiseltä pysäkiltä (ei välipysäkkien aikoja).
     for r in read_csv(zf, "stop_times.txt"):
         t = trips.get(r["trip_id"])
         if t is not None:
-            t["stops"].append((int(r["stop_sequence"]), parent[r["stop_id"]]))
+            seq = int(r["stop_sequence"])
+            t["stops"].append((seq, parent[r["stop_id"]]))
+            if "dep" not in t or seq < t["dep"][0]:
+                t["dep"] = (seq, r["departure_time"] or r["arrival_time"])
     for t in trips.values():
         t["stops"] = [s for _, s in sorted(t["stops"])]
+        t["dep"] = to_minutes(t["dep"][1]) if t.get("dep") else 0
 
     used = {s for t in trips.values() for s in t["stops"]}
     mapping, stations = merge_stops(used, stations)
@@ -142,14 +146,17 @@ def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> 
             else:
                 o = stations[trip["stops"][0]]
                 d = 0 if haversine_km(o, stations[first]) <= haversine_km(o, stations[last]) else 1
-            counts.append((d, svc.get(trip["service"], set())))
+            counts.append((d, svc.get(trip["service"], set()), trip["dep"]))
+        # Päivän aikataulut lähtöaikoina; aluetiedostoon tallennetaan vain vuoromäärät ja
+        # lähtöajat erillisiin aikataulutiedostoihin (write_times), jotka ladataan linjaa avattaessa.
         tts, cal = {}, []
         for day in window:
-            n = [0, 0]
-            for d, days in counts:
+            n = ([], [])
+            for d, days, dep in counts:
                 if day in days:
-                    n[d] += 1
-            cal.append(tts.setdefault(tuple(n), len(tts)) if n[0] or n[1] else -1)
+                    n[d].append(dep)
+            key = (tuple(sorted(n[0])), tuple(sorted(n[1])))
+            cal.append(tts.setdefault(key, len(tts)) if n[0] or n[1] else -1)
         served = {s for t in tids for s in trips[t]["stops"]}
         used_stations |= served
         kind = kinds.get(route["type"])
@@ -167,7 +174,8 @@ def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> 
             "stops": [f"{fid}:{s}" for s in seq],
             "extra": sorted(f"{fid}:{s}" for s in served - set(seq)),
             "shape": pts,
-            "tt": [list(k) for k in tts],
+            "tt": [[len(k[0]), len(k[1])] for k in tts],
+            "_times": [[list(k[0]), list(k[1])] for k in tts],
             "counts": True,
             "cal": encode_cal(cal),
             "km": round(km),
@@ -198,6 +206,37 @@ def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> 
     return data, meta
 
 
+TIMES_CHUNK = 120_000  # tavoitekoko tavuina: linjan avaus lataa vain yhden palan
+
+
+def write_times(data: dict) -> None:
+    """Lähiliikenteen lähtöajat paloina data/local/times/<alue>/<n>.json ({linja-id: tt}, minuutteina).
+    Linjan "tf" kertoo palan numeron."""
+    fid = data["id"]
+    folder = OUT / "times" / fid
+    if folder.exists():
+        for f in folder.glob("*.json"):
+            f.unlink()
+    folder.mkdir(parents=True, exist_ok=True)
+    chunk, size, n = {}, 0, 0
+
+    def flush():
+        nonlocal chunk, size, n
+        if chunk:
+            (folder / f"{n}.json").write_text(json.dumps(chunk, separators=(",", ":")), encoding="utf-8")
+            chunk, size, n = {}, 0, n + 1
+
+    for line in data["lines"]:
+        tt = line.pop("_times")
+        part = len(json.dumps(tt, separators=(",", ":")))
+        if size and size + part > TIMES_CHUNK:
+            flush()
+        chunk[line["id"]] = tt
+        line["tf"] = n
+        size += part
+    flush()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true")
@@ -218,6 +257,7 @@ def main():
                 areas.append(old[area["id"]])
             continue
         data, meta = build_area(cfg, area, download(cfg, area, args.offline), window)
+        write_times(data)
         (OUT / f"{area['id']}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         meta["kb"] = (OUT / f"{area['id']}.json").stat().st_size // 1024
         areas.append(meta)

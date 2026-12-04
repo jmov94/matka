@@ -24,7 +24,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261202",
    "validTo": "20270130",
-   "kb": 1417
+   "kb": 1422
   },
   {
    "id": "tampere",
@@ -46,7 +46,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "",
    "validTo": "",
-   "kb": 389
+   "kb": 390
   },
   {
    "id": "FOLI",
@@ -68,7 +68,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "",
    "validTo": "",
-   "kb": 511
+   "kb": 512
   },
   {
    "id": "OULU",
@@ -89,7 +89,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261202",
    "validTo": "20270606",
-   "kb": 348
+   "kb": 349
   },
   {
    "id": "LINKKI",
@@ -110,7 +110,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
    "validTo": "20270606",
-   "kb": 359
+   "kb": 360
   },
   {
    "id": "Lahti",
@@ -131,7 +131,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261124",
    "validTo": "20270606",
-   "kb": 388
+   "kb": 389
   },
   {
    "id": "Kuopio",
@@ -152,7 +152,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
    "validTo": "20270606",
-   "kb": 273
+   "kb": 274
   },
   {
    "id": "Joensuu",
@@ -194,7 +194,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
    "validTo": "20270606",
-   "kb": 359
+   "kb": 360
   },
   {
    "id": "Kotka",
@@ -215,7 +215,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261101",
    "validTo": "20270106",
-   "kb": 361
+   "kb": 362
   },
   {
    "id": "Kouvola",
@@ -299,7 +299,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260803",
    "validTo": "20270606",
-   "kb": 140
+   "kb": 141
   },
   {
    "id": "Rovaniemi",
@@ -320,7 +320,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261019",
    "validTo": "20270606",
-   "kb": 51
+   "kb": 52
   },
   {
    "id": "Kajaani",
@@ -341,7 +341,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20240101",
    "validTo": "20270605",
-   "kb": 112
+   "kb": 113
   },
   {
    "id": "Salo",
@@ -362,7 +362,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260601",
    "validTo": "20261231",
-   "kb": 99
+   "kb": 100
   },
   {
    "id": "Pori",
@@ -425,7 +425,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260804",
    "validTo": "20270606",
-   "kb": 109
+   "kb": 110
   },
   {
    "id": "VARELY",
@@ -446,7 +446,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260809",
    "validTo": "20270606",
-   "kb": 602
+   "kb": 603
   },
   {
    "id": "muut",
@@ -465,7 +465,7 @@
     "color": "#5c7a89"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
-   "kb": 836
+   "kb": 837
   }
  ]
 }
