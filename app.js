@@ -787,6 +787,7 @@
       <button type="button" class="linklike" data-query="${esc(`${q[1]} ${q[0]}`)}" title="Vaihda suunta">⇄ vaihda suunta</button></li>`;
     if (!rows.length) return `${head}<li class="empty">Ei suoria vuoroja tähän suuntaan valittuna päivänä.</li>`;
     return head + rows.map((c) => `<li class="conn-item" data-line="${esc(c.l.id)}" data-trip="${c.dir}:${c.j}">
+        <span class="swatch ${c.l.mode === "rail" ? "rail" : ""}" style="color:${esc(lineColor(c.l))}"></span>
         <span class="name">${fmtMin(c.from.m)} → ${fmtMin(c.to.m)}${c.l.today.est ? " ≈" : ""}</span>
         <span class="count">${fmtDur(c.to.m - c.from.m)}</span>
         <span class="meta">${esc(stations[c.from.id].n)} → ${esc(stations[c.to.id].n)} · ${esc(c.l.name)} · ${esc(state.data.operators[c.l.op].name)}</span></li>`).join("")
@@ -1305,6 +1306,29 @@
       `<tr><th>${String(h).padStart(2, "0")}</th><td>${ms.join(" ")}</td></tr>`).join("")}</table>`;
   }
 
+  const euro = (x) => x.toFixed(2).replace(".", ",") + " €";
+  // Liput: lähiliikenteen kertalipun hinta (syötteen lipputiedoista) ja linkit lipunmyyntiin.
+  // Kaukoliikenteen hinnat vaihtelevat kysynnän mukaan, joten niistä näytetään vain linkki.
+  function ticketHtml(l, op) {
+    const links = [];
+    if (op.url) links.push(`<a class="ticket" href="${esc(op.url)}" target="_blank" rel="noopener">${l.mode === "local" ? "Liput ja reittiopas" : "Osta lippu"}: ${esc(/matkahuolto/.test(op.url) ? "Matkahuolto" : op.name)} ↗</a>`);
+    const au = l.agency && state.data.agency_urls?.[l.agency];
+    if (au && au.replace(/\/$/, "") !== (op.url || "").replace(/\/$/, "")) {
+      links.push(`<a href="${esc(au)}" target="_blank" rel="noopener">${esc(l.agency)} ↗</a>`);
+    }
+    let fare = "";
+    if (l.fare) {
+      const [min, max, zones] = l.fare;
+      const z = zones && /^[A-Z]{1,5}$/.test(zones) ? ` (vyöhykkeet ${zones})` : "";
+      fare = `<p><strong>Kertalippu ${min === max ? `${euro(min)}${z}` : `${euro(min).slice(0, -2)}–${euro(max)}`}</strong>${min === max ? "" : `<br><span class="note">lyhyt matka ${euro(min)}, koko linja ${euro(max)}${z}</span>`}</p>
+        <p class="note">Aikuisen kertalippu alueen aikataulutiedoista. Hinta voi vaihdella maksutavan mukaan (sovellus, matkakortti, maksukortti, kuljettaja); tarkista ajantasainen hinta liikennöitsijältä.</p>`;
+    } else if (l.mode !== "local" && l.mode !== "air") {
+      fare = `<p class="note">Hinnat vaihtelevat lähtöajan ja kysynnän mukaan, joten niitä ei näytetä.</p>`;
+    }
+    if (!fare && !links.length) return "";
+    return `<h2>Liput</h2>${fare}${links.length ? `<p class="tickets">${links.join("<br>")}</p>` : ""}`;
+  }
+
   function lineDetail(l) {
     if (!l) return "";
     if (l.mode === "air") return flightDetail(l);
@@ -1385,7 +1409,7 @@
       ${abroadHtml}
       ${extraHtml}
       ${l.codes.length ? `<h2>${l.mode === "rail" ? "Junat" : "Linjatunnukset"}</h2><p class="trains">${l.codes.map(esc).join(", ")}</p>` : ""}
-      ${op.url ? `<p><a href="${esc(op.url)}" target="_blank" rel="noopener">Aikataulut ja liput: ${esc(op.name)} ↗</a></p>` : ""}`;
+      ${ticketHtml(l, op)}`;
   }
 
   function stationDetail(id) {

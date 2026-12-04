@@ -50,6 +50,46 @@ def download(cfg: dict, area: dict, offline: bool) -> Path:
     return path
 
 
+def read_fares(zf: zipfile.ZipFile) -> list[dict]:
+    """GTFS-lipputuotteet (fare_attributes + fare_rules). Digitransit käyttää tiedostonimiä
+    digitransit_fare_*.txt. Palauttaa [{id, price, zones, routes}]."""
+    names = zf.namelist()
+    attr = next((n for n in ("fare_attributes.txt", "digitransit_fare_attributes.txt") if n in names), None)
+    rules = next((n for n in ("fare_rules.txt", "digitransit_fare_rules.txt") if n in names), None)
+    if not attr or not rules:
+        return []
+    fares = {r["fare_id"]: {"id": r["fare_id"], "price": float(r["price"]), "zones": set(), "routes": set()}
+             for r in read_csv(zf, attr) if r.get("price") and (r.get("currency_type") or "EUR") == "EUR"}
+    for r in read_csv(zf, rules):
+        f = fares.get(r["fare_id"])
+        if f is None:
+            continue
+        if r.get("route_id"):
+            f["routes"].add(r["route_id"])
+        if r.get("contains_id"):
+            f["zones"].add(r["contains_id"])
+    return [f for f in fares.values() if f["zones"] or f["routes"]]
+
+
+def line_fare(fares: list[dict], route_id: str, zones: set[str]) -> list | None:
+    """Kertalipun hinta linjalle: [halvin, koko linja, koko linjan lipun tunnus].
+    Halvin = lyhin matka yhden vyöhykkeen sisällä; koko linja = lippu, joka kattaa kaikki
+    linjan vyöhykkeet. Reittikohtaiset liput (route_id) koskevat vain omia reittejään."""
+    usable = [f for f in fares if not f["routes"] or route_id in f["routes"]]
+    route_only = [f for f in usable if route_id in f["routes"] and not f["zones"]]
+    if route_only:
+        p = min(f["price"] for f in route_only)
+        return [p, p, ""]
+    if not zones:
+        return None
+    single = [f["price"] for f in usable if f["zones"] & zones]
+    whole = [f for f in usable if f["zones"] >= zones]
+    if not single or not whole:
+        return None
+    best = min(whole, key=lambda f: (f["price"], len(f["zones"])))
+    return [min(single), best["price"], best["id"]]
+
+
 def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> tuple[dict, dict]:
     fid = area["id"]
     zf = zipfile.ZipFile(zip_path)
@@ -72,16 +112,23 @@ def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> 
                                    "shape": r.get("shape_id") or None,
                                    "dir": r.get("direction_id") or "", "stops": []}
 
-    parent, stations = {}, {}
+    parent, stations, zone = {}, {}, {}
     for r in read_csv(zf, "stops.txt"):
         parent[r["stop_id"]] = r.get("parent_station") or r["stop_id"]
+        if r.get("zone_id"):
+            zone[r["stop_id"]] = r["zone_id"]
         if not r.get("parent_station"):
             stations[r["stop_id"]] = {"n": r["stop_name"].strip(), "lat": round(float(r["stop_lat"]), 5),
                                       "lon": round(float(r["stop_lon"]), 5)}
+    route_zones = defaultdict(set)
+    fares = read_fares(zf)
     # Pysäkkijärjestykset ja vuoron lähtöaika ensimmäiseltä pysäkiltä (ei välipysäkkien aikoja).
     for r in read_csv(zf, "stop_times.txt"):
         t = trips.get(r["trip_id"])
         if t is not None:
+            z = zone.get(r["stop_id"]) or zone.get(parent[r["stop_id"]])
+            if z:
+                route_zones[t["route"]].add(z)
             seq = int(r["stop_sequence"])
             t["stops"].append((seq, parent[r["stop_id"]]))
             if "dep" not in t or seq < t["dep"][0]:
@@ -185,6 +232,9 @@ def build_area(cfg: dict, area: dict, zip_path: Path, window: list[dt.date]) -> 
         }
         if kind:
             line["color"] = kind["color"]
+        fare = line_fare(fares, rid, route_zones.get(rid, set()))
+        if fare:
+            line["fare"] = fare
         if len(run_days) >= 14 and min(run_days) < window[0] + dt.timedelta(days=14):
             line["open"] = True
         lines.append(line)

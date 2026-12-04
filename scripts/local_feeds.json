@@ -50,11 +50,13 @@
     },
     {
       "id": "OULU",
-      "name": "Oulun seudun joukkoliikenne"
+      "name": "Oulun seudun joukkoliikenne",
+      "url": "https://www.osl.fi/"
     },
     {
       "id": "LINKKI",
-      "name": "Linkki (Jyväskylän seutu)"
+      "name": "Linkki (Jyväskylän seutu)",
+      "url": "https://linkki.jyvaskyla.fi"
     },
     {
       "id": "Lahti",
@@ -62,7 +64,8 @@
     },
     {
       "id": "Kuopio",
-      "name": "Kuopion seudun joukkoliikenne"
+      "name": "Kuopion seudun joukkoliikenne",
+      "url": "http://vilkku.kuopio.fi"
     },
     {
       "id": "Joensuu",
@@ -70,15 +73,18 @@
     },
     {
       "id": "Hameenlinna",
-      "name": "Hämeenlinnan seudun joukkoliikenne"
+      "name": "Hämeenlinnan seudun joukkoliikenne",
+      "url": "https://www.hameenlinnanjoukkoliikenne.fi/"
     },
     {
       "id": "Kotka",
-      "name": "Kotkan seudun joukkoliikenne"
+      "name": "Kotkan seudun joukkoliikenne",
+      "url": "https://jonnejaminne.fi/"
     },
     {
       "id": "Kouvola",
-      "name": "Koutsi (Kouvola)"
+      "name": "Koutsi (Kouvola)",
+      "url": "https://www.kouvola.fi/koutsi"
     },
     {
       "id": "Lappeenranta",
@@ -86,7 +92,8 @@
     },
     {
       "id": "Mikkeli",
-      "name": "Mikkelin joukkoliikenne"
+      "name": "Mikkelin joukkoliikenne",
+      "url": "https://www.mikkeli.fi/sisalto/palvelut/joukkoliikenne-2"
     },
     {
       "id": "Vaasa",
@@ -94,7 +101,8 @@
     },
     {
       "id": "Rovaniemi",
-      "name": "Linkkari (Rovaniemi)"
+      "name": "Linkkari (Rovaniemi)",
+      "url": "https://linkkari.fi/"
     },
     {
       "id": "Kajaani",
@@ -110,7 +118,8 @@
     },
     {
       "id": "Rauma",
-      "name": "Rauman joukkoliikenne"
+      "name": "Rauman joukkoliikenne",
+      "url": "https://www.rauma.fi/"
     },
     {
       "id": "Raasepori",

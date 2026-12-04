@@ -24,7 +24,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261202",
    "validTo": "20270130",
-   "kb": 1422
+   "kb": 1432
   },
   {
    "id": "tampere",
@@ -46,7 +46,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "",
    "validTo": "",
-   "kb": 390
+   "kb": 392
   },
   {
    "id": "FOLI",
@@ -84,12 +84,13 @@
    "operator": {
     "id": "lahi-OULU",
     "name": "Oulun seudun joukkoliikenne",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://www.osl.fi/"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261202",
    "validTo": "20270606",
-   "kb": 349
+   "kb": 351
   },
   {
    "id": "LINKKI",
@@ -105,12 +106,13 @@
    "operator": {
     "id": "lahi-LINKKI",
     "name": "Linkki (Jyväskylän seutu)",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://linkki.jyvaskyla.fi"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
    "validTo": "20270606",
-   "kb": 360
+   "kb": 361
   },
   {
    "id": "Lahti",
@@ -131,7 +133,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261124",
    "validTo": "20270606",
-   "kb": 389
+   "kb": 391
   },
   {
    "id": "Kuopio",
@@ -147,12 +149,13 @@
    "operator": {
     "id": "lahi-Kuopio",
     "name": "Kuopion seudun joukkoliikenne",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "http://vilkku.kuopio.fi"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
    "validTo": "20270606",
-   "kb": 274
+   "kb": 275
   },
   {
    "id": "Joensuu",
@@ -173,7 +176,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261026",
    "validTo": "20270331",
-   "kb": 201
+   "kb": 202
   },
   {
    "id": "Hameenlinna",
@@ -189,7 +192,8 @@
    "operator": {
     "id": "lahi-Hameenlinna",
     "name": "Hämeenlinnan seudun joukkoliikenne",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://www.hameenlinnanjoukkoliikenne.fi/"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
@@ -210,12 +214,13 @@
    "operator": {
     "id": "lahi-Kotka",
     "name": "Kotkan seudun joukkoliikenne",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://jonnejaminne.fi/"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261101",
    "validTo": "20270106",
-   "kb": 362
+   "kb": 364
   },
   {
    "id": "Kouvola",
@@ -231,7 +236,8 @@
    "operator": {
     "id": "lahi-Kouvola",
     "name": "Koutsi (Kouvola)",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://www.kouvola.fi/koutsi"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260812",
@@ -273,7 +279,8 @@
    "operator": {
     "id": "lahi-Mikkeli",
     "name": "Mikkelin joukkoliikenne",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://www.mikkeli.fi/sisalto/palvelut/joukkoliikenne-2"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20160101",
@@ -315,7 +322,8 @@
    "operator": {
     "id": "lahi-Rovaniemi",
     "name": "Linkkari (Rovaniemi)",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://linkkari.fi/"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20261019",
@@ -383,7 +391,7 @@
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260810",
    "validTo": "20270606",
-   "kb": 156
+   "kb": 158
   },
   {
    "id": "Rauma",
@@ -399,7 +407,8 @@
    "operator": {
     "id": "lahi-Rauma",
     "name": "Rauman joukkoliikenne",
-    "color": "#5c7a89"
+    "color": "#5c7a89",
+    "url": "https://www.rauma.fi/"
    },
    "attribution": "Fintraffic / Digitransit, CC BY 4.0",
    "validFrom": "20260810",

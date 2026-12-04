@@ -14,7 +14,8 @@ Kartta Suomen julkisen liikenteen reiteistä. Mukana ovat:
 
 - **Lähiliikenne** (oletuksena piilossa): 21 kaupunkiseudun bussit, raitiovaunut, metro ja
   lautat Digitransitin alueellisista syötteistä. Lähiliikenteestä näytetään vuoromäärät
-  päivittäin, ei lähtöaikoja.
+  päivittäin; lähtöajat ensimmäiseltä pysäkiltä ladataan, kun linjan avaa
+  (`data/local/times/<alue>/<n>.json`, noin 120 kt:n paloina).
 
 ## Bussien luokittelu
 
@@ -70,7 +71,13 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 - Päivävalitsin: lähtöajat ja vuoromäärät valitulle päivälle noin vuodeksi eteenpäin.
   Linja näkyy, jos se liikennöi valitun kalenteriviikon (ma–su) aikana.
 - Linjanäkymä: pysähdykset, viikon päivät vuoromäärineen, lähtöajat molempiin suuntiin,
-  junanumerot, aikataulutiedon voimassaolo
+  junanumerot, aikataulutiedon voimassaolo. Lähtöajan napautus näyttää vuoron ajat kaikilla
+  pysäkeillä (pysäkkiajat `data/times.json`, ladataan vasta tarvittaessa).
+- Kahden paikan haku (esim. `kuopio oulu`): valitun päivän suorat vuorot lähtö- ja
+  saapumisaikoineen ja matka-aikoineen; ⇄ vaihtaa suunnan.
+- Liput: linkki liikennöitsijän lipunmyyntiin. Lähiliikenteessä kertalipun hinta alueen
+  GTFS-lipputiedoista (fare_attributes/fare_rules, vyöhykkeet), kun syöte sisältää ne.
+  Kaukoliikenteen hintoja ei näytetä, koska ne vaihtelevat kysynnän mukaan.
 - Kun linjan julkaistut aikataulut loppuvat (liikennöitsijät julkaisevat ne kausi
   kerrallaan), näytetään viimeisimmän julkaistun viikon vuorot arviona ja varoitus
 - Asemanäkymä: kaikki asemalla pysähtyvät linjat

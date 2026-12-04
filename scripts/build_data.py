@@ -392,7 +392,13 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
     window = [start + dt.timedelta(days=i) for i in range(n_days)]
     feed_info = next(read_csv(zf, "feed_info.txt"), {}) or {}
 
-    agencies = {r["agency_id"]: r["agency_name"] for r in read_csv(zf, "agency.txt")}
+    agencies = {}
+    for r in read_csv(zf, "agency.txt"):
+        agencies[r["agency_id"]] = r["agency_name"]
+        # Liikennöitsijän lippu- tai kotisivu (linjan tiedoissa). Rekisterin virhesivu ei kelpaa.
+        url = (r.get("agency_fare_url") or r.get("agency_url") or "").strip()
+        if url.startswith("http") and "virhe" not in url:
+            AGENCY_URLS.setdefault(r["agency_name"], url)
     route_types = set(feed.get("route_types") or [])
     categories = feed.get("categories", {})
 
@@ -1027,6 +1033,8 @@ def split_short(result: dict, config: dict) -> None:
           f"lyhyet {groups['Lyhyet bussilinjat']}", file=sys.stderr)
 
 
+AGENCY_URLS: dict[str, str] = {}
+
 TIMES_OUT = ROOT / "data" / "times.json"
 
 
@@ -1148,6 +1156,8 @@ def main():
     add_abroad(result)
     add_flights(result)
     extract_times(result)
+    used_agencies = {l["agency"] for l in result["lines"] if l.get("agency")}
+    result["agency_urls"] = {a: u for a, u in sorted(AGENCY_URLS.items()) if a in used_agencies}
     split_short(result, config)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
