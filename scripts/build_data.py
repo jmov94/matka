@@ -615,7 +615,8 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         cats = Counter()
         names = set()
         agencies_used = Counter()
-        dep_trips = []  # (lähtöminuutti, suunta, liikennöintipäivät)
+        dep_trips = []  # (lähtöminuutti, suunta, liikennöintipäivät, pysähdyskaava)
+        patterns = {}  # pysähdyskaava: ((pysäkki, minuuttia lähdöstä), ...) → indeksi
         for t in ln["tids"]:
             trip = trips[t]
             served.update(s for _, s, _ in trip["stops"])
@@ -626,7 +627,10 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             agencies_used[trip["route"]["agency"]] += 1
             origin = stations[trip["stops"][0][1]]
             direction = 0 if haversine_km(origin, stations[first]) <= haversine_km(origin, stations[last]) else 1
-            dep_trips.append((to_minutes(trip["stops"][0][2]), direction, svc_days.get(trip["service"], set())))
+            t0 = to_minutes(trip["stops"][0][2])
+            pat = tuple((f"{fid}:{s}", to_minutes(tm) - t0) for _, s, tm in trip["stops"])
+            dep_trips.append((t0, direction, svc_days.get(trip["service"], set()),
+                              patterns.setdefault(pat, len(patterns))))
         used_stations.update(served)
 
         # Aikataulut päivittäin. Eri aikataulut tallennetaan kerran ("tt"), ja "cal" kertoo
@@ -634,9 +638,9 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
         timetables, cal = {}, []
         for day in window:
             tt = ([], [])
-            for minute, direction, days in dep_trips:
+            for minute, direction, days, pat in dep_trips:
                 if day in days:
-                    tt[direction].append(minute)
+                    tt[direction].append((minute, pat))
             key = (tuple(sorted(tt[0])), tuple(sorted(tt[1])))
             cal.append(timetables.setdefault(key, len(timetables)) if tt[0] or tt[1] else -1)
 
@@ -654,7 +658,10 @@ def build_feed(feed: dict, zip_path: Path, start: dt.date, n_days: int):
             "stops": [f"{fid}:{s}" for s in seq],
             "extra": sorted(f"{fid}:{s}" for s in served - set(seq)),
             "shape": [list(p) for p in pts],
-            "tt": [[[fmt_minutes(m) for m in d] for d in key] for key in timetables],
+            "tt": [[[fmt_minutes(m) for m, _ in d] for d in key] for key in timetables],
+            # Pysäkkikohtaiset ajat (extract_times siirtää ne data/times.json-tiedostoon)
+            "_pat": list(patterns),
+            "_tp": [[[p for _, p in d] for d in key] for key in timetables],
             "cal": encode_cal(cal),
             "km": round(length_km),
             "density": round(len(seq) / length_km, 3) if length_km else 0,
@@ -1020,6 +1027,38 @@ def split_short(result: dict, config: dict) -> None:
           f"lyhyet {groups['Lyhyet bussilinjat']}", file=sys.stderr)
 
 
+TIMES_OUT = ROOT / "data" / "times.json"
+
+
+def extract_times(result: dict) -> None:
+    """Vuorojen pysäkkikohtaiset ajat omaan tiedostoonsa data/times.json, jonka selain lataa vasta
+    tarvittaessa (vuoron pysäkkiajat, kahden paikan väliset yhteydet).
+
+    Muoto: {linja-id: {"p": [kaava, ...], "t": [[[kaava-indeksi, ...], [...]], ...]}}. Kaava on litteä
+    lista [pysäkki-indeksi, minuutit lähdöstä, ...], jossa pysäkki-indeksi viittaa linjan listaan
+    stops + extra. "t" vastaa linjan "tt"-listaa: jokaiselle lähtöajalle sen vuoron kaava."""
+    aliases = result.get("aliases", {})
+    out = {}
+    for line in result["lines"]:
+        pats, tp = line.pop("_pat", None), line.pop("_tp", None)
+        if not pats:
+            continue
+        index = {sid: i for i, sid in enumerate(line["stops"] + line["extra"])}
+        flat = []
+        for pat in pats:
+            f, prev = [], None
+            for sid, off in pat:
+                i = index.get(aliases.get(sid, sid))
+                if i is None or i == prev:
+                    continue  # esim. matkakeskukseen yhdistetty laituri
+                f += [i, off]
+                prev = i
+            flat.append(f)
+        out[line["id"]] = {"p": flat, "t": tp}
+    TIMES_OUT.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
+    print(f"Kirjoitettu {TIMES_OUT} ({TIMES_OUT.stat().st_size // 1024} kt)", file=sys.stderr)
+
+
 def add_abroad(result: dict) -> None:
     """Jatkaa rajan yli kulkevat linjat ulkomaan pysäkeille (scripts/abroad.json)."""
     path = ROOT / "scripts" / "abroad.json"
@@ -1108,6 +1147,7 @@ def main():
     apply_overrides(result)
     add_abroad(result)
     add_flights(result)
+    extract_times(result)
     split_short(result, config)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

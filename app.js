@@ -739,8 +739,58 @@
     }
     $("list-title").textContent = `Linjat (${visible.length})`;
     if (!query) html += `<li class="more-item" data-all-lines="0">← Suosituimmat yhteysvälit</li>`;
+    else html += connectionsHtml(visible, queryWords(query));
     html += visible.map(lineItem).join("");
     list.innerHTML = html || `<li class="empty">Ei osumia.</li>`;
+  }
+
+  // Kahden paikan haku ("kuopio oulu"): valitun päivän vuorot ensimmäisestä paikasta toiseen
+  // lähtö- ja saapumisaikoineen, kun pysäkkiajat on ladattu.
+  const stopHit = (s, alts, l) => {
+    const tokens = stationTokens(s);
+    return alts.some((w) => tokens.includes(w) || ((s.main || l.mode === "rail") && tokens.some((t) => t.startsWith(w))));
+  };
+  function connections(visible, [a, b]) {
+    const { stations } = state.data;
+    const out = [];
+    for (const l of visible) {
+      const tt = l.today.tt;
+      if (!tt || l.counts || !state.times[l.id]) continue;
+      for (const dir of [0, 1]) {
+        tt[dir].forEach((_, j) => {
+          const stops = tripStops(l, l.today.k, dir, j);
+          if (!stops) return;
+          const i = stops.findIndex((x) => stopHit(stations[x.id], a, l));
+          if (i < 0) return;
+          let k = -1;
+          for (let q = i + 1; q < stops.length && k < 0; q++) if (stopHit(stations[stops[q].id], b, l)) k = q;
+          if (k < 0) return;
+          // Lähtö viimeiseltä A-paikan pysäkiltä ennen B:tä (esim. Helsinki → Pasila → Tampere: Pasilasta)
+          let i2 = i;
+          while (i2 + 1 < k && stopHit(stations[stops[i2 + 1].id], a, l)) i2++;
+          out.push({ l, dir, j, from: stops[i2], to: stops[k] });
+        });
+      }
+    }
+    return out.sort((x, y) => x.from.m - y.from.m || x.to.m - y.to.m);
+  }
+  function connectionsHtml(visible, words) {
+    if (words.length !== 2) return "";
+    if (!state.times) {
+      ensureTimes();
+      return `<li class="empty">Haetaan yhteyksiä…</li>`;
+    }
+    const { stations } = state.data;
+    const rows = connections(visible, words);
+    const q = state.query.split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+    const head = `<li class="conn-head"><strong>Yhteydet ${esc(q[0])} → ${esc(q[1])}, ${esc(dayLabel(state.dayIdx))}</strong>
+      <button type="button" class="linklike" data-query="${esc(`${q[1]} ${q[0]}`)}" title="Vaihda suunta">⇄ vaihda suunta</button></li>`;
+    if (!rows.length) return `${head}<li class="empty">Ei suoria vuoroja tähän suuntaan valittuna päivänä.</li>`;
+    return head + rows.map((c) => `<li class="conn-item" data-line="${esc(c.l.id)}" data-trip="${c.dir}:${c.j}">
+        <span class="name">${fmtMin(c.from.m)} → ${fmtMin(c.to.m)}${c.l.today.est ? " ≈" : ""}</span>
+        <span class="count">${fmtDur(c.to.m - c.from.m)}</span>
+        <span class="meta">${esc(stations[c.from.id].n)} → ${esc(stations[c.to.id].n)} · ${esc(c.l.name)} · ${esc(state.data.operators[c.l.op].name)}</span></li>`).join("")
+      + `<li class="conn-head"><strong>Linjat</strong></li>`;
   }
 
   // Yhteysväli = kahden eri paikkakunnan pääpysäkit (tai päätepysäkit) samalla linjalla, yli 60 km välein.
@@ -888,8 +938,19 @@
   }
 
   $("line-list").addEventListener("click", (e) => {
+    const qb = e.target.closest("[data-query]");
+    if (qb && qb.tagName === "BUTTON") {
+      $("search").value = qb.dataset.query;
+      $("search").dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
     const li = e.target.closest("li");
     if (!li) return;
+    if (li.dataset.trip) {
+      const [dir, j] = li.dataset.trip.split(":").map(Number);
+      const l = state.data.lineById.get(li.dataset.line);
+      state.trip = { line: l.id, dir, j, k: l.today.k };
+    }
     if (li.dataset.allLines) {
       state.showAllLines = li.dataset.allLines === "1";
       refresh();
@@ -984,10 +1045,10 @@
     if (l.open && l.last >= 0 && i > l.last) {
       const j = l.last - (((l.last - i) % 7) + 7) % 7;
       const k = calAt(l, j);
-      return { tt: k >= 0 ? l.tt[k] : null, est: true };
+      return { tt: k >= 0 ? l.tt[k] : null, est: true, k };
     }
     const k = calAt(l, i);
-    return { tt: k >= 0 ? l.tt[k] : null, est: false };
+    return { tt: k >= 0 ? l.tt[k] : null, est: false, k };
   }
 
   // Vuoromäärä: lähiliikenteessä tallennettu suoraan lukuina ([meno, paluu]), muuten lähtöaikoina.
@@ -1180,6 +1241,41 @@
       ${op.url ? `<p><a href="${esc(op.url)}" target="_blank" rel="noopener">Lennot ja liput: ${esc(op.name)} ↗</a></p>` : ""}`;
   }
 
+  // Pysäkkikohtaiset ajat (data/times.json) ladataan vasta, kun niitä tarvitaan:
+  // vuoron pysäkkiajat linjan tiedoissa ja kahden paikan väliset yhteydet haussa.
+  function ensureTimes() {
+    if (state.times !== undefined) return;
+    state.times = null;
+    fetch("data/times.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((t) => {
+      state.times = t;
+      refresh();
+    });
+  }
+
+  const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const fmtMin = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}` : `${m} min`).trim();
+
+  // Vuoron pysähdykset ja ajat: [{ id, m }] (m = minuutit vuorokauden alusta, voi ylittää 24 h).
+  function tripStops(l, k, dir, j) {
+    const t = state.times?.[l.id];
+    const p = t?.p[t.t[k]?.[dir]?.[j]];
+    if (!p) return null;
+    const ids = l.stops.concat(l.extra);
+    const dep = toMin(l.tt[k][dir][j]);
+    const out = [];
+    for (let i = 0; i < p.length; i += 2) out.push({ id: ids[p[i]], m: dep + p[i + 1] });
+    return out;
+  }
+
+  function tripHtml(l, k, dir, j, color) {
+    if (!state.times) return `<p class="note">Ladataan pysäkkiaikoja…</p>`;
+    const stops = tripStops(l, k, dir, j);
+    if (!stops) return `<p class="note">Tälle vuorolle ei ole pysäkkikohtaisia aikoja.</p>`;
+    return `<ol class="trip" style="--c:${esc(color)}">${stops.map((x) =>
+      `<li${state.data.stations[x.id]?.main ? ' class="main"' : ""}><span class="t">${fmtMin(x.m)}</span> ${stationLink(x.id)}</li>`).join("")}</ol>`;
+  }
+
   function lineDetail(l) {
     if (!l) return "";
     if (l.mode === "air") return flightDetail(l);
@@ -1200,8 +1296,15 @@
         .map(([label, n]) => `<strong>${esc(label)}</strong>: ${n} vuoroa`).join("<br>")}</p>
         <p class="note">Lähiliikenteestä näytetään vain vuoromäärät. Lähtöajat löytyvät liikennöitsijän reittioppaasta.</p>`
       : tt
-      ? dirs([[`${first} → ${last}`, tt[0]], [`${last} → ${first}`, tt[1]]])
-        .map(([label, t]) => `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length ? t.map(esc).join(" &nbsp;") : "–"}</span></p>`).join("")
+      ? dirs([[`${first} → ${last}`, tt[0], 0], [`${last} → ${first}`, tt[1], 1]])
+        .map(([label, t, d]) => {
+          const trip = state.trip?.line === l.id && state.trip.dir === d && state.trip.k === l.today.k ? state.trip.j : -1;
+          return `<p><strong>${esc(label)}</strong> (${t.length})<br><span class="times">${t.length
+            ? t.map((x, j) => `<button type="button" class="dep" data-dep="${d}:${j}"${j === trip ? ' aria-pressed="true"' : ""}
+                title="Näytä vuoron pysäkkiajat">${esc(x)}</button>`).join(" ")
+            : "–"}</span></p>${trip >= 0 ? tripHtml(l, l.today.k, d, trip, color) : ""}`;
+        }).join("")
+        + `<p class="note">Napauta lähtöaikaa nähdäksesi vuoron ajat kaikilla pysäkeillä.</p>`
       : `<p class="note">Ei vuoroja ${esc(dayLabel(i))}${l.weekDays.length ? `; tällä viikolla ${esc(weekText(l))}` : ""}.</p>`;
     const estNote = est
       ? `<p class="warn">Aikataulut on julkaistu ${esc(fmtDate(l.period[1]))} asti. Vuorot ovat arvio viimeisimmän julkaistun viikon perusteella; tarkista ne liikennöitsijältä.</p>`
@@ -1295,6 +1398,15 @@
     const t = e.target.closest("button, a[data-station]");
     if (!t) return;
     if (t.tagName === "A") e.preventDefault();
+    if (t.dataset.dep) {
+      const [dir, j] = t.dataset.dep.split(":").map(Number);
+      const l = state.data.lineById.get(state.selected.id);
+      const same = state.trip?.line === l.id && state.trip.dir === dir && state.trip.j === j && state.trip.k === l.today.k;
+      state.trip = same ? null : { line: l.id, dir, j, k: l.today.k };
+      if (!same) ensureTimes();
+      renderDetail();
+      return;
+    }
     if (t.hasAttribute("data-close")) select(null);
     else if (t.dataset.line) select({ type: "line", id: t.dataset.line }, true);
     else if (t.dataset.station) select({ type: "station", id: t.dataset.station }, true);
