@@ -37,6 +37,15 @@
     bay: { radius: 4.5, color: "#fff", weight: 2, fillColor: "#5f6b76" },
   };
   const CASING = "#1d2329";
+  // Kaukaa katsottuna (ja kapealla näytöllä) asemamerkit pienempinä, jotta ne eivät peitä linjoja.
+  const SMALL_SCREEN = matchMedia("(max-width: 760px)");
+  function stopStyle(kind, zoom) {
+    const st = STOP_STYLE[kind];
+    let k = zoom <= 5 ? 0.55 : zoom === 6 ? 0.7 : zoom <= 8 ? 0.85 : 1;
+    if (SMALL_SCREEN.matches) k *= 0.85;
+    if (kind === "selected") k = Math.max(k, 0.8);
+    return { ...st, radius: Math.max(2.5, st.radius * k), weight: Math.max(1, st.weight * k) };
+  }
 
   const state = {
     data: null,
@@ -51,6 +60,27 @@
   };
 
   const map = L.map("map", { zoomControl: true, preferCanvas: true }).setView([64.5, 26], 5);
+
+  // Kartta koko näytölle: paneeli piiloon ja takaisin (erityisesti puhelimella).
+  const MapOnly = L.Control.extend({
+    options: { position: "topright" },
+    onAdd() {
+      const b = L.DomUtil.create("button", "map-only-btn leaflet-bar");
+      b.type = "button";
+      const set = (on) => {
+        document.body.classList.toggle("map-only", on);
+        b.textContent = on ? "☰ Näytä paneeli" : "⤢ Vain kartta";
+        b.setAttribute("aria-pressed", on);
+        b.title = on ? "Näytä haku ja linjat" : "Piilota paneeli ja näytä kartta koko näytöllä";
+        map.invalidateSize();
+      };
+      L.DomEvent.disableClickPropagation(b);
+      L.DomEvent.on(b, "click", () => set(!document.body.classList.contains("map-only")));
+      setTimeout(() => set(false));
+      return b;
+    },
+  });
+  new MapOnly().addTo(map);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -598,6 +628,7 @@
 
   function refresh() {
     const { data, selected } = state;
+    const zoom = map.getZoom();
     loadLocalAreas();
     // Haku rajaa myös kartan: "jkl oulu" näyttää vain linjat, jotka kulkevat molempien kautta.
     const words = state.query ? queryWords(state.query) : null;
@@ -653,11 +684,9 @@
       if (!show && stationLayer.hasLayer(m)) stationLayer.removeLayer(m);
       const isSel = selected?.type === "station" && selected.id === id;
       const dim = selStops && !selStops.has(id);
-      m.setStyle({
-        ...(isSel ? STOP_STYLE.selected : data.stations[id].main ? STOP_STYLE.main : STOP_STYLE.minor),
-        opacity: dim ? 0.25 : 1,
-        fillOpacity: dim ? 0.25 : 1,
-      });
+      const st = stopStyle(isSel ? "selected" : data.stations[id].main ? "main" : "minor", zoom);
+      m.setStyle({ ...st, opacity: dim ? 0.25 : 1, fillOpacity: dim ? 0.25 : 1 });
+      if (m.getRadius() !== st.radius) m.setRadius(st.radius);
     }
     // Matkakeskusten laiturit lähelle zoomattaessa
     const showBays = map.getZoom() >= HUB_ZOOM;

@@ -236,3 +236,7 @@ a.linklike { text-decoration: none; }
 #agency-list .only { font-size: 0.75rem; opacity: 0; }
 #agency-list li:hover .only, #agency-list .only:focus { opacity: 1; }
 @media (hover: none) { #agency-list .only { opacity: 1; } }
+.map-only-btn { font: inherit; font-size: 0.8rem; padding: 5px 9px; background: #fff; border: 0; cursor: pointer; color: #1d2329; }
+.map-only-btn:hover { background: var(--hover, #f2f4f6); }
+body.map-only #panel { display: none; }
+body.map-only #map { height: 100%; flex: 1; }
