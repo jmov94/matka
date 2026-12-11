@@ -1537,4 +1537,134 @@
       }
     }
   }
+  // ---- Junien reaaliaikaiset sijainnit (Fintraffic / Digitraffic, avoin rajapinta ilman avainta) ----
+  const LIVE_API = "https://rata.digitraffic.fi/api/v2/graphql/graphql";
+  const LIVE_EVERY = 15000; // ms
+  const LIVE_MAX_AGE = 10 * 60000; // vanhempia sijainteja ei näytetä
+  map.createPane("live").style.zIndex = 650;
+  const liveLayer = L.layerGroup();
+  const liveMarkers = new Map(); // "numero/päivä" -> L.Marker
+  const live = { on: false, timer: null, busy: false, btn: null, status: null };
+
+  async function liveQuery(query) {
+    const r = await fetch(LIVE_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    if (j.errors) throw new Error(j.errors[0]?.message || "virhe");
+    return j.data;
+  }
+  const liveLabel = (t) => t.commuterLineid || `${t.trainType.name} ${t.trainNumber}`;
+  const hhmm = (iso) => iso ? new Date(iso).toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" }) : "";
+  const stName = (s) => s.name.replace(/ asema$/, "");
+
+  async function liveFetch() {
+    if (live.busy || !live.on) return;
+    live.busy = true;
+    try {
+      const d = await liveQuery(`{currentlyRunningTrains(where:{or:[
+        {trainType:{trainCategory:{name:{equals:"Long-distance"}}}},
+        {trainType:{trainCategory:{name:{equals:"Commuter"}}}}]})
+        {trainNumber departureDate commuterLineid trainType{name trainCategory{name}}
+         trainLocations(orderBy:{timestamp:DESCENDING},take:1){speed timestamp location}}}`);
+      if (!live.on) return;
+      const now = Date.now(), seen = new Set();
+      for (const t of d.currentlyRunningTrains || []) {
+        const loc = t.trainLocations?.[0];
+        if (!loc || now - Date.parse(loc.timestamp) > LIVE_MAX_AGE) continue;
+        const key = `${t.trainNumber}/${t.departureDate}`;
+        seen.add(key);
+        const ll = [loc.location[1], loc.location[0]];
+        let m = liveMarkers.get(key);
+        if (!m) {
+          const commuter = t.trainType.trainCategory.name === "Commuter";
+          m = L.marker(ll, {
+            pane: "live",
+            keyboard: true,
+            title: `${liveLabel(t)}`,
+            icon: L.divIcon({
+              className: "live-train" + (commuter ? " commuter" : ""),
+              html: `<span>${esc(liveLabel(t))}</span>`,
+              iconSize: null,
+            }),
+          });
+          m.train = t;
+          m.bindPopup("Ladataan…", { className: "live-pop", autoPan: true });
+          m.on("popupopen", () => liveDetail(m));
+          liveMarkers.set(key, m);
+          liveLayer.addLayer(m);
+        } else m.setLatLng(ll);
+        m.speed = loc.speed;
+        if (m.isPopupOpen()) liveDetail(m);
+      }
+      for (const [key, m] of liveMarkers) if (!seen.has(key)) { liveLayer.removeLayer(m); liveMarkers.delete(key); }
+      live.status = `${seen.size} junaa liikkeellä · päivitetty ${new Date().toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+    } catch (err) {
+      live.status = `Junien sijaintien haku epäonnistui (${err.message})`;
+    } finally {
+      live.busy = false;
+      if (live.btn) live.btn.title = live.status || "";
+    }
+  }
+
+  async function liveDetail(m) {
+    const t = m.train;
+    try {
+      const d = await liveQuery(`{train(trainNumber:${Number(t.trainNumber)},departureDate:"${t.departureDate.replace(/[^0-9-]/g, "")}")
+        {timeTableRows{type commercialStop actualTime liveEstimateTime scheduledTime differenceInMinutes station{name}}}}`);
+      const rows = (d.train?.[0]?.timeTableRows || []).filter((r) => r.commercialStop);
+      if (!rows.length) { m.setPopupContent(`<strong>${esc(liveLabel(t))}</strong>`); return; }
+      const first = rows[0], last = rows[rows.length - 1];
+      const passed = rows.filter((r) => r.actualTime);
+      const next = rows.find((r) => !r.actualTime && r.type === "ARRIVAL");
+      const delay = (passed[passed.length - 1] || next)?.differenceInMinutes ?? 0;
+      const late = delay >= 1 ? `<span class="late">${delay} min myöhässä</span>` : delay <= -1 ? `${-delay} min etuajassa` : "aikataulussa";
+      const name = t.commuterLineid ? `${t.commuterLineid}-juna (${t.trainType.name} ${t.trainNumber})` : `${t.trainType.name} ${t.trainNumber}`;
+      m.setPopupContent(`<strong>${esc(name)}</strong><br>
+        ${esc(stName(first.station))} ${hhmm(first.scheduledTime)} → ${esc(stName(last.station))} ${hhmm(last.scheduledTime)}<br>
+        ${late}${m.speed != null ? ` · ${m.speed} km/h` : ""}
+        ${next ? `<br>Seuraavaksi: ${esc(stName(next.station))} ${hhmm(next.liveEstimateTime || next.scheduledTime)}` : ""}
+        <br><span class="src">Lähde: Fintraffic / digitraffic.fi, CC BY 4.0</span>`);
+    } catch (err) {
+      m.setPopupContent(`<strong>${esc(liveLabel(t))}</strong><br>Tietojen haku epäonnistui.`);
+    }
+  }
+
+  function liveTick() {
+    clearTimeout(live.timer);
+    if (!live.on) return;
+    if (!document.hidden) liveFetch();
+    live.timer = setTimeout(liveTick, LIVE_EVERY);
+  }
+  document.addEventListener("visibilitychange", () => live.on && !document.hidden && liveTick());
+  // Kaukaa katsottuna junat pelkkinä pisteinä, lähempänä tunnuksen kanssa.
+  const liveZoom = () => map.getContainer().classList.toggle("live-dots", map.getZoom() < 8);
+  map.on("zoomend", liveZoom);
+  liveZoom();
+
+  const LiveControl = L.Control.extend({
+    options: { position: "topright" },
+    onAdd() {
+      const b = L.DomUtil.create("button", "map-only-btn live-btn leaflet-bar");
+      b.type = "button";
+      b.textContent = "🚆 Junat nyt";
+      b.setAttribute("aria-pressed", "false");
+      b.title = "Näytä junien reaaliaikaiset sijainnit";
+      live.btn = b;
+      L.DomEvent.disableClickPropagation(b);
+      L.DomEvent.on(b, "click", () => {
+        live.on = !live.on;
+        b.setAttribute("aria-pressed", live.on);
+        try { localStorage.setItem("matka.live", live.on ? "1" : ""); } catch {}
+        if (live.on) { liveLayer.addTo(map); liveTick(); }
+        else { clearTimeout(live.timer); map.removeLayer(liveLayer); liveLayer.clearLayers(); liveMarkers.clear(); b.title = "Näytä junien reaaliaikaiset sijainnit"; }
+      });
+      try { if (localStorage.getItem("matka.live")) setTimeout(() => b.click()); } catch {}
+      return b;
+    },
+  });
+  new LiveControl().addTo(map);
 })();

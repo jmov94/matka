@@ -78,6 +78,9 @@ joten sen voi julkaista esim. GitHub Pagesissa sellaisenaan.
 - Liput: linkki liikennöitsijän lipunmyyntiin. Lähiliikenteessä kertalipun hinta alueen
   GTFS-lipputiedoista (fare_attributes/fare_rules, vyöhykkeet), kun syöte sisältää ne.
   Kaukoliikenteen hintoja ei näytetä, koska ne vaihtelevat kysynnän mukaan.
+- "🚆 Junat nyt": kauko- ja lähijunien reaaliaikaiset sijainnit Digitrafficin avoimesta
+  GraphQL-rajapinnasta selaimessa (päivitys 15 s välein, vain kun välilehti on näkyvissä).
+  Junaa napauttamalla näkyy reitti, myöhästyminen, nopeus ja seuraava asema.
 - Kun linjan julkaistut aikataulut loppuvat (liikennöitsijät julkaisevat ne kausi
   kerrallaan), näytetään viimeisimmän julkaistun viikon vuorot arviona ja varoitus
 - Asemanäkymä: kaikki asemalla pysähtyvät linjat
