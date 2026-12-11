@@ -44,6 +44,10 @@ jobs:
           mkdir _site
           cp -r index.html app.js style.css data vendor _site/
           touch _site/.nojekyll
+          # Versiotunniste tyyli- ja skriptitiedostoihin, jotta selaimet eivät käytä vanhaa välimuistiversiota.
+          v="${GITHUB_SHA::8}"
+          sed -i "s|href=\"style.css\"|href=\"style.css?v=$v\"|; s|src=\"app.js\"|src=\"app.js?v=$v\"|" _site/index.html
+          grep -E "style.css|app.js" _site/index.html
 
       - uses: actions/configure-pages@v6
 
