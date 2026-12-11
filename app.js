@@ -1569,7 +1569,7 @@
         {trainType:{trainCategory:{name:{equals:"Long-distance"}}}},
         {trainType:{trainCategory:{name:{equals:"Commuter"}}}}]})
         {trainNumber departureDate commuterLineid trainType{name trainCategory{name}}
-         trainLocations(orderBy:{timestamp:DESCENDING},take:1){speed timestamp location}}}`);
+         trainLocations(orderBy:{timestamp:DESCENDING},take:2){speed timestamp location}}}`);
       if (!live.on) return;
       const now = Date.now(), seen = new Set();
       for (const t of d.currentlyRunningTrains || []) {
@@ -1587,7 +1587,7 @@
             title: `${liveLabel(t)}`,
             icon: L.divIcon({
               className: "live-train" + (commuter ? " commuter" : ""),
-              html: `<span>${esc(liveLabel(t))}</span>`,
+              html: `<div class="lt"><i class="arr" hidden></i><span>${esc(liveLabel(t))}</span></div>`,
               iconSize: null,
             }),
           });
@@ -1595,9 +1595,21 @@
           m.bindPopup("Ladataan…", { className: "live-pop", autoPan: true });
           m.on("popupopen", () => liveDetail(m));
           liveMarkers.set(key, m);
+          m.on("add", () => liveArrow(m));
           liveLayer.addLayer(m);
-        } else m.setLatLng(ll);
+        } else {
+          const p0 = map.project(m.getLatLng(), 12), p1 = map.project(ll, 12);
+          if (p0.distanceTo(p1) > 2) m.bearing = Math.atan2(p1.x - p0.x, p0.y - p1.y);
+          m.setLatLng(ll);
+        }
+        // Rajapinta ei kerro kulkusuuntaa: lasketaan se kahdesta viimeisimmästä sijainnista.
+        const prev = t.trainLocations[1];
+        if (m.bearing == null && prev) {
+          const p0 = map.project([prev.location[1], prev.location[0]], 12), p1 = map.project(ll, 12);
+          if (p0.distanceTo(p1) > 2) m.bearing = Math.atan2(p1.x - p0.x, p0.y - p1.y);
+        }
         m.speed = loc.speed;
+        liveArrow(m);
         if (m.isPopupOpen()) liveDetail(m);
       }
       for (const [key, m] of liveMarkers) if (!seen.has(key)) { liveLayer.removeLayer(m); liveMarkers.delete(key); }
@@ -1608,6 +1620,19 @@
       live.busy = false;
       if (live.btn) live.btn.title = live.status || "";
     }
+  }
+
+  // Suuntanuoli tunnuksen reunalle kulkusuunnan puolelle (pysähtyneellä junalla ei nuolta).
+  function liveArrow(m) {
+    const el = m.getElement();
+    if (!el) return;
+    const arr = el.querySelector(".arr"), box = el.querySelector("span");
+    const show = m.bearing != null && m.speed > 0;
+    arr.hidden = !show;
+    if (!show) return;
+    const a = box.offsetWidth / 2, b = box.offsetHeight / 2, th = m.bearing;
+    const r = Math.hypot(a * Math.sin(th), b * Math.cos(th)) + 1;
+    arr.style.transform = `rotate(${th}rad) translateY(${-r}px)`;
   }
 
   async function liveDetail(m) {
@@ -1641,7 +1666,10 @@
   }
   document.addEventListener("visibilitychange", () => live.on && !document.hidden && liveTick());
   // Kaukaa katsottuna junat pelkkinä pisteinä, lähempänä tunnuksen kanssa.
-  const liveZoom = () => map.getContainer().classList.toggle("live-dots", map.getZoom() < 8);
+  const liveZoom = () => {
+    map.getContainer().classList.toggle("live-dots", map.getZoom() < 8);
+    liveMarkers.forEach(liveArrow);
+  };
   map.on("zoomend", liveZoom);
   liveZoom();
 

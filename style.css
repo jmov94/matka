@@ -253,10 +253,14 @@ table.hours th { text-align: right; padding: 1px 8px 1px 0; border-right: 1px so
 table.hours td { padding: 1px 0 1px 8px; word-spacing: 3px; }
 .live-btn[aria-pressed="true"] { background: #1565c0; color: #fff; }
 .live-train { pointer-events: auto; }
-.live-train span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 600 11px/1 system-ui, sans-serif;
-  background: #c62828; color: #fff; border: 1.5px solid #fff; border-radius: 9px; padding: 2px 5px; box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer; }
-.live-train.commuter span { background: #6a1b9a; }
+.live-train .lt { position: absolute; transform: translate(-50%, -50%); }
+.live-train span { display: block; white-space: nowrap; font: 700 11px/1 system-ui, sans-serif; text-align: center;
+  background: #2e7d32; color: #fff; border: 2px solid #000; border-radius: 999px; padding: 3px 6px; min-width: 9px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.35); cursor: pointer; }
+.live-train .arr { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -7px 0 0 -5px;
+  border: 5px solid transparent; border-bottom: 7px solid #000; border-top: 0; transform-origin: 5px 7px; pointer-events: none; }
 .live-pop .late { color: #c62828; font-weight: 600; }
 .live-pop .src { color: #777; font-size: 0.75em; }
-.live-dots .live-train span { font-size: 0; padding: 0; width: 9px; height: 9px; border-radius: 50%; }
-.live-dots .live-train span:hover { font-size: 11px; width: auto; height: auto; padding: 2px 5px; border-radius: 9px; }
+.live-dots .live-train span { font-size: 0; padding: 0; width: 10px; height: 10px; min-width: 0; }
+.live-dots .live-train span:hover { font-size: 11px; width: auto; height: auto; padding: 3px 6px; }
+.live-dots .live-train .arr { margin: -5px 0 0 -3px; border-width: 0 3px 5px; transform-origin: 3px 5px; }
